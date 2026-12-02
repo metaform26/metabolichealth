@@ -150,17 +150,13 @@ export async function loadDay(date: string): Promise<{ totals: DailyTotals; meal
   return { totals: rowToTotals(daily.data), meals: (meals.data ?? []).map(rowToMeal) }
 }
 
-// Most recent days first. Days come from either table, so a day with only
-// meals (or only totals) still shows up.
-export async function loadHistory(days = 90): Promise<HistoryEntry[]> {
+// Every saved day, most recent first. Days come from either table, so a day
+// with only meals (or only totals) still shows up.
+export async function loadHistory(): Promise<HistoryEntry[]> {
   const userId = await requireUserId()
-  const since = new Date()
-  since.setDate(since.getDate() - days)
-  const sinceDate = localDateString(since)
   const [daily, meals] = await Promise.all([
-    supabase.from('daily_tracking').select('*').eq('user_id', userId).gte('date', sinceDate),
-    supabase.from('meal_logs').select('*').eq('user_id', userId)
-      .gte('logged_at', localDayStart(sinceDate).toISOString()).order('logged_at', { ascending: true }),
+    supabase.from('daily_tracking').select('*').eq('user_id', userId),
+    supabase.from('meal_logs').select('*').eq('user_id', userId).order('logged_at', { ascending: true }),
   ])
   if (daily.error) throw new Error(daily.error.message)
   if (meals.error) throw new Error(meals.error.message)

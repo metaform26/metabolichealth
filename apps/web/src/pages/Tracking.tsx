@@ -975,6 +975,7 @@ export default function Tracking() {
               >
                 <span className="text-sm font-semibold text-slate-700">{formatHistoryDate(entry.date)}</span>
                 <span className="text-xs text-slate-400 font-medium">
+                  {entry.meals.length > 0 && `${entry.meals.length} meal${entry.meals.length === 1 ? '' : 's'} · `}
                   {entry.totals.calories.toLocaleString()} kcal · {entry.totals.protein}g · {entry.totals.steps.toLocaleString()} steps · {entry.totals.water}oz
                 </span>
               </button>
