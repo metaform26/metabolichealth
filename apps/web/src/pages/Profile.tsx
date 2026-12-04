@@ -25,6 +25,21 @@ const fallbackProfile: UserProfile = {
   conditions: [],
 }
 
+// Profile pictures live in Supabase Storage (avatars/<user id>/avatar.jpg); only
+// the short URL goes in user_metadata. A picture stored in user_metadata itself
+// ends up in every login token and makes Supabase reject all requests.
+const isEmbeddedImage = (url: string | null | undefined) => !!url && url.startsWith('data:')
+
+async function uploadAvatar(userId: string, image: Blob): Promise<string> {
+  const path = `${userId}/avatar.jpg`
+  const { error } = await supabase.storage.from('avatars')
+    .upload(path, image, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' })
+  if (error) throw new Error(`Photo upload: ${error.message}`)
+  const { data } = supabase.storage.from('avatars').getPublicUrl(path)
+  // The file name never changes, so add a version to show the new picture right away.
+  return `${data.publicUrl}?v=${Date.now()}`
+}
+
 const inputCls = 'w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-white'
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -42,6 +57,8 @@ export default function Profile() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+  const [avatarFile, setAvatarFile] = useState<Blob | null>(null) // picked, not uploaded yet
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
@@ -52,13 +69,25 @@ export default function Profile() {
       if (!session) return
       setEmail(session.user.email ?? '')
       setFullName((session.user.user_metadata?.full_name as string) ?? '')
-      setAvatarUrl((session.user.user_metadata?.avatar_url as string) ?? null)
+      const storedAvatar = (session.user.user_metadata?.avatar_url as string) ?? null
+      setAvatarUrl(storedAvatar)
+      // A picture from before avatars moved to Storage: keep showing it and
+      // move it to Storage on the next save, so the user doesn't lose it.
+      if (isEmbeddedImage(storedAvatar)) {
+        fetch(storedAvatar!).then((r) => r.blob()).then(setAvatarFile).catch(() => setAvatarUrl(null))
+      }
 
-      const { data } = await supabase
+      const { data, error: healthError } = await supabase
         .from('user_health_profiles')
         .select('*')
         .eq('user_id', session.user.id)
-        .single()
+        .maybeSingle()
+
+      // Don't let Save overwrite the real profile with the placeholder values.
+      if (healthError) {
+        setLoadError(`Couldn't load your profile (${healthError.message}). Saving is turned off so nothing gets overwritten — try reloading, or signing out and back in.`)
+        return
+      }
 
       if (data) {
         setProfile({
@@ -101,7 +130,9 @@ export default function Profile() {
         const w = img.width * scale
         const h = img.height * scale
         ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h)
+        // Preview now; the file is uploaded when the user saves.
         setAvatarUrl(canvas.toDataURL('image/jpeg', 0.8))
+        canvas.toBlob((blob) => setAvatarFile(blob), 'image/jpeg', 0.8)
       }
       img.src = reader.result as string
     }
@@ -109,6 +140,7 @@ export default function Profile() {
   }
 
   async function handleSave() {
+    if (loadError) return
     setSaving(true)
     setError(null)
     setSuccess(false)
@@ -135,12 +167,10 @@ export default function Profile() {
     }
 
     try {
-      const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession()
-      if (refreshError || !refreshData.session) {
-        await supabase.auth.signOut()
-        throw new Error('Your session has expired. You have been signed out — please log back in.')
-      }
-      const session = refreshData.session
+      // supabase-js keeps the session fresh on its own; just use the current one.
+      // (This used to force a refresh and sign the user out everywhere if it failed.)
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) throw new Error('You are signed out — please sign in again.')
 
       const payload = {
         age: profile.age,
@@ -173,10 +203,31 @@ export default function Profile() {
 
       if (dbError) throw new Error(`DB: ${dbError.message ?? JSON.stringify(dbError)} | uid=${session.user.id} | op=${existing ? 'UPDATE' : 'INSERT'}`)
 
+      // Only ever store a URL here, never the image itself.
+      let savedAvatarUrl = isEmbeddedImage(avatarUrl) ? null : avatarUrl
+      if (isEmbeddedImage(session.user.user_metadata?.avatar_url as string)) {
+        // The old embedded picture makes the login token too big for Storage to
+        // accept, so take it out of the account and get a fresh, small token first.
+        const { error: clearError } = await supabase.auth.updateUser({ data: { avatar_url: null } })
+        if (clearError) throw new Error(`Auth: ${clearError.message}`)
+        const { error: refreshError } = await supabase.auth.refreshSession()
+        if (refreshError) throw new Error(`Couldn't refresh your sign-in: ${refreshError.message}`)
+      }
+      if (avatarFile) savedAvatarUrl = await uploadAvatar(session.user.id, avatarFile)
+
       const { error: metaError } = await supabase.auth.updateUser({
-        data: { full_name: fullName, avatar_url: avatarUrl },
+        data: { full_name: fullName, avatar_url: savedAvatarUrl },
       })
       if (metaError) throw new Error(`Auth: ${metaError.message ?? JSON.stringify(metaError)}`)
+
+      const { error: nameError } = await supabase
+        .from('profiles')
+        .update({ full_name: fullName, avatar_url: savedAvatarUrl })
+        .eq('user_id', session.user.id)
+      if (nameError) throw new Error(`Profile: ${nameError.message}`)
+
+      setAvatarFile(null)
+      setAvatarUrl(savedAvatarUrl)
 
       setSuccess(true)
     } catch (err: unknown) {
@@ -254,6 +305,13 @@ export default function Profile() {
             <OnboardingPanel profile={profile} onChange={setProfile} />
           </Card>
 
+          {loadError && (
+            <div className="flex gap-2 p-3 bg-red-50 border border-red-100 rounded-xl text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <p className="text-xs">{loadError}</p>
+            </div>
+          )}
+
           {error && (
             <div className="flex gap-2 p-3 bg-red-50 border border-red-100 rounded-xl text-red-700">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -269,7 +327,7 @@ export default function Profile() {
           )}
 
           <div className="flex justify-end pb-2">
-            <Button onClick={handleSave} loading={saving}>Save changes</Button>
+            <Button onClick={handleSave} loading={saving} disabled={!!loadError}>Save changes</Button>
           </div>
         </div>
       </main>
