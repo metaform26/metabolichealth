@@ -33,7 +33,7 @@ export function Sidebar() {
   const isAdmin = useIsAdmin() === true
 
   async function handleLogout() {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' }) // this browser only; other devices stay signed in
     navigate('/login')
   }
 
