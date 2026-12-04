@@ -19,7 +19,7 @@ interface CheckIn {
   date: string
   weight: number
   waist: number
-  bodyFat: number
+  bodyFat: number | null // null = not known (N/A)
 }
 
 interface PhotoLog {
@@ -44,8 +44,36 @@ function rowToCheckIn(row: CheckInDbRow): CheckIn {
     date: row.date,
     weight: Number(row.weight_lbs ?? 0),
     waist: Number(row.waist_inches ?? 0),
-    bodyFat: Number(row.body_fat_percent ?? 0),
+    bodyFat: row.body_fat_percent == null ? null : Number(row.body_fat_percent),
   }
+}
+
+const fatLabel = (bodyFat: number | null) => (bodyFat == null ? 'N/A fat' : `${bodyFat}% fat`)
+
+// Body fat entry with an N/A toggle, for people who don't know theirs.
+function BodyFatInput({ id, value, onChange, na, onNaChange, placeholder }: {
+  id: string
+  value: string
+  onChange: (v: string) => void
+  na: boolean
+  onNaChange: (na: boolean) => void
+  placeholder?: string
+}) {
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-center justify-between">
+        <label htmlFor={id} className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Body Fat</label>
+        <label className="flex items-center gap-1 text-xs font-semibold text-slate-500 cursor-pointer select-none">
+          <input type="checkbox" className="w-3.5 h-3.5 accent-teal-600" checked={na}
+            onChange={(e) => onNaChange(e.target.checked)} />
+          N/A
+        </label>
+      </div>
+      <Input id={id} type="number" step="0.1" min={0} suffix={na ? undefined : '%'}
+        disabled={na} placeholder={na ? 'Not known' : placeholder}
+        value={na ? '' : value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  )
 }
 
 function bmiClass(bmi: number) {
@@ -148,7 +176,7 @@ function ProgressChart({
 
   // BMI needs a height; without one the BMI line is left out.
   const bmis = heightInches ? sorted.map((l) => (l.weight / (heightInches * heightInches)) * 703) : null
-  const allValues = sorted.flatMap((l, i) => [l.weight, l.waist, l.bodyFat, ...(bmis ? [bmis[i]] : [])])
+  const allValues = sorted.flatMap((l, i) => [l.weight, l.waist, ...(l.bodyFat != null ? [l.bodyFat] : []), ...(bmis ? [bmis[i]] : [])])
   if (targetWeight) allValues.push(targetWeight)
   if (targetBodyFat) allValues.push(targetBodyFat)
 
@@ -157,10 +185,12 @@ function ProgressChart({
 
   const x = (i: number) => PAD + (i / Math.max(1, sorted.length - 1)) * (W - PAD * 2)
   const y = (v: number) => H - PAD - ((v - min) / (max - min || 1)) * (H - PAD * 2)
-  const line = (vals: number[]) =>
-    vals.map((v, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')
+  // Missing values (body fat marked N/A) are skipped; the line joins the known points.
+  const line = (vals: (number | null)[]) =>
+    vals.flatMap((v, i) => (v == null ? [] : [[i, v] as const]))
+      .map(([i, v], n) => `${n === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')
 
-  const series = [
+  const series: { key: string; values: (number | null)[]; color: string }[] = [
     { key: 'weight', values: sorted.map((l) => l.weight), color: '#0d9488' },
     { key: 'waist',  values: sorted.map((l) => l.waist),  color: '#d97706' },
     { key: 'fat',    values: sorted.map((l) => l.bodyFat), color: '#e11d48' },
@@ -184,7 +214,7 @@ function ProgressChart({
             strokeLinecap="round" strokeLinejoin="round" />
         ))}
         {series.map(({ key, values, color }) =>
-          values.map((v, i) => (
+          values.map((v, i) => v == null ? null : (
             <circle key={`${key}-${i}`} cx={x(i)} cy={y(v)} r="5"
               fill={color} stroke="white" strokeWidth="2" />
           ))
@@ -224,7 +254,7 @@ function CheckInRow({ log, onDelete }: { log: CheckIn; onDelete: () => void }) {
       <span className="font-semibold text-slate-700">{formatted}</span>
       <span className="text-slate-500">{log.weight} lb</span>
       <span className="text-slate-500">{log.waist} in</span>
-      <span className="text-slate-500">{log.bodyFat}% fat</span>
+      <span className="text-slate-500">{fatLabel(log.bodyFat)}</span>
       <button onClick={onDelete}
         className="text-slate-300 hover:text-red-400 transition-colors text-lg leading-none font-bold">
         ×
@@ -303,6 +333,7 @@ export default function Progress() {
   const [weight, setWeight] = useState('')
   const [waist, setWaist] = useState('')
   const [bodyFat, setBodyFat] = useState('')
+  const [bodyFatNA, setBodyFatNA] = useState(false)
   const [targetWeight, setTargetWeight] = useState('')
   const [uploadOpen, setUploadOpen] = useState(false)
   const [staged, setStaged] = useState<Record<PhotoAngle, string | null>>({ front: null, back: null, side: null })
@@ -311,6 +342,7 @@ export default function Progress() {
   const [editWeight, setEditWeight] = useState('')
   const [editWaist, setEditWaist] = useState('')
   const [editBodyFat, setEditBodyFat] = useState('')
+  const [editBodyFatNA, setEditBodyFatNA] = useState(false)
   const [photoHistoryOpen, setPhotoHistoryOpen] = useState(false)
   const [selectedPhotoDate, setSelectedPhotoDate] = useState<string | null>(null)
   const photoHistory = useMemo(() => (photoHistoryOpen ? loadPhotoHistory() : []), [photoHistoryOpen])
@@ -361,21 +393,25 @@ export default function Progress() {
   )
   // Latest numbers: newest check-in, otherwise what the user entered in their profile.
   const lastLog = sorted[sorted.length - 1]
+  // Body fat can be N/A on a check-in, so use the newest check-in that has it.
+  const lastFatLog = [...sorted].reverse().find((l) => l.bodyFat != null)
   const latest = {
     weight: lastLog?.weight ?? profile?.weight ?? null,
     waist: lastLog?.waist ?? profile?.waist ?? null,
-    bodyFat: lastLog?.bodyFat ?? profile?.bodyFat ?? null,
+    bodyFat: lastFatLog?.bodyFat ?? profile?.bodyFat ?? null,
   }
+  // Lean mass pairs body fat with the weight measured at the same time.
+  const fatWeight = lastFatLog ? lastFatLog.weight : profile?.weight ?? null
   const heightInches = profile?.heightInches ?? null
   const bmi = latest.weight != null && heightInches ? (latest.weight / (heightInches * heightInches)) * 703 : null
-  const leanMass = latest.weight != null && latest.bodyFat != null ? latest.weight * (1 - latest.bodyFat / 100) : null
+  const leanMass = fatWeight != null && latest.bodyFat != null ? fatWeight * (1 - latest.bodyFat / 100) : null
   // "Start" is the onboarding baseline when we have it, else the first check-in.
   const startWeight = profile?.baselineWeight ?? sorted[0]?.weight ?? null
   const weightDelta = lastLog && startWeight != null ? lastLog.weight - startWeight : null
   const targetBodyFat = profile?.targetBodyFat ?? null
 
   const canSave = !saving && date <= today &&
-    parseFloat(weight) > 0 && parseFloat(waist) > 0 && parseFloat(bodyFat) > 0
+    parseFloat(weight) > 0 && parseFloat(waist) > 0 && (bodyFatNA || parseFloat(bodyFat) > 0)
 
   async function saveCheckIn() {
     if (!canSave) return
@@ -387,7 +423,7 @@ export default function Progress() {
       const values = {
         weight_lbs: parseFloat(weight),
         waist_inches: parseFloat(waist),
-        body_fat_percent: parseFloat(bodyFat),
+        body_fat_percent: bodyFatNA ? null : parseFloat(bodyFat),
       }
       // One check-in per day: update the existing row for this date if there is one.
       const existing = logs.find((l) => l.date === date)
@@ -400,6 +436,7 @@ export default function Progress() {
       setWeight('')
       setWaist('')
       setBodyFat('')
+      setBodyFatNA(false)
 
       // The target weight is the same goal shown on Dashboard and Profile,
       // so a change here is saved to the health profile.
@@ -429,7 +466,7 @@ export default function Progress() {
       .update({
         weight_lbs: parseFloat(editWeight) || log.weight,
         waist_inches: parseFloat(editWaist) || log.waist,
-        body_fat_percent: parseFloat(editBodyFat) || log.bodyFat,
+        body_fat_percent: editBodyFatNA ? null : parseFloat(editBodyFat) || log.bodyFat,
       })
       .eq('id', log.id)
       .select()
@@ -518,8 +555,8 @@ export default function Progress() {
                 placeholder={latest.weight != null ? String(latest.weight) : ''} value={weight} onChange={(e) => setWeight(e.target.value)} />
               <Input label="Waist" type="number" step="0.1" min={0} suffix="in"
                 placeholder={latest.waist != null ? String(latest.waist) : ''} value={waist} onChange={(e) => setWaist(e.target.value)} />
-              <Input label="Body Fat" type="number" step="0.1" min={0} suffix="%"
-                placeholder={latest.bodyFat != null ? String(latest.bodyFat) : ''} value={bodyFat} onChange={(e) => setBodyFat(e.target.value)} />
+              <BodyFatInput id="body-fat" value={bodyFat} onChange={setBodyFat} na={bodyFatNA} onNaChange={setBodyFatNA}
+                placeholder={latest.bodyFat != null ? String(latest.bodyFat) : ''} />
               <Input label="Target Weight" type="number" step="0.1" min={0} suffix="lb"
                 placeholder="Goal" value={targetWeight} onChange={(e) => setTargetWeight(e.target.value)} />
               <Button onClick={saveCheckIn} disabled={!canSave} className="h-[42px]">
@@ -691,7 +728,7 @@ export default function Progress() {
             <div className="grid grid-cols-3 gap-3">
               <Input label="Weight" type="number" step="0.1" min={0} suffix="lb" value={editWeight} onChange={(e) => setEditWeight(e.target.value)} />
               <Input label="Waist" type="number" step="0.1" min={0} suffix="in" value={editWaist} onChange={(e) => setEditWaist(e.target.value)} />
-              <Input label="Body Fat" type="number" step="0.1" min={0} suffix="%" value={editBodyFat} onChange={(e) => setEditBodyFat(e.target.value)} />
+              <BodyFatInput id="edit-body-fat" value={editBodyFat} onChange={setEditBodyFat} na={editBodyFatNA} onNaChange={setEditBodyFatNA} />
             </div>
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="secondary" size="sm" onClick={() => setEditingLog(null)}>Cancel</Button>
@@ -711,9 +748,9 @@ export default function Progress() {
                   <span className="font-semibold text-slate-700">{formatted}</span>
                   <span className="text-slate-500">{log.weight} lb</span>
                   <span className="text-slate-500">{log.waist} in</span>
-                  <span className="text-slate-500">{log.bodyFat}% fat</span>
+                  <span className="text-slate-500">{fatLabel(log.bodyFat)}</span>
                   <button
-                    onClick={() => { setEditingLog(log); setEditWeight(String(log.weight)); setEditWaist(String(log.waist)); setEditBodyFat(String(log.bodyFat)) }}
+                    onClick={() => { setEditingLog(log); setEditWeight(String(log.weight)); setEditWaist(String(log.waist)); setEditBodyFat(log.bodyFat == null ? '' : String(log.bodyFat)); setEditBodyFatNA(log.bodyFat == null) }}
                     className="text-slate-400 hover:text-teal-600 transition-colors"
                   >
                     <Pencil className="w-3.5 h-3.5" />
