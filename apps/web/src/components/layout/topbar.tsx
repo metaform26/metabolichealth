@@ -40,7 +40,7 @@ export function Topbar({ title, eyebrow, actions }: TopbarProps) {
   }, [])
 
   async function handleSignOut() {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' }) // this browser only; other devices stay signed in
     navigate('/login')
   }
 
