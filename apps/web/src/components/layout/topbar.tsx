@@ -1,4 +1,5 @@
-import { Bell, Settings, LogOut, User } from 'lucide-react'
+import { Bell, Settings, LogOut, User as UserIcon } from 'lucide-react'
+import type { User } from '@supabase/supabase-js'
 import { Button } from '@/components/ui/button'
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
@@ -17,10 +18,12 @@ export function Topbar({ title, eyebrow, actions }: TopbarProps) {
   const navigate = useNavigate()
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      const email = data.user?.email ?? ''
-      const name = (data.user?.user_metadata?.full_name as string) ?? email
-      setAvatarUrl((data.user?.user_metadata?.avatar_url as string) ?? null)
+    function show(user: User | null | undefined) {
+      const email = user?.email ?? ''
+      const name = (user?.user_metadata?.full_name as string) ?? email
+      const avatar = (user?.user_metadata?.avatar_url as string) ?? null
+      // Ignore pictures from before avatars moved to Storage (embedded data URLs).
+      setAvatarUrl(avatar && !avatar.startsWith('data:') ? avatar : null)
       setInitials(
         name
           .split(' ')
@@ -29,7 +32,11 @@ export function Topbar({ title, eyebrow, actions }: TopbarProps) {
           .toUpperCase()
           .slice(0, 2) || email[0]?.toUpperCase() || 'U',
       )
-    })
+    }
+    supabase.auth.getSession().then(({ data }) => show(data.session?.user))
+    // Picks up a new name or picture as soon as Profile saves it.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => show(session?.user))
+    return () => subscription.unsubscribe()
   }, [])
 
   async function handleSignOut() {
@@ -74,7 +81,7 @@ export function Topbar({ title, eyebrow, actions }: TopbarProps) {
                 onClick={() => { setShowMenu(false); navigate('/profile') }}
                 className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
               >
-                <User className="w-3.5 h-3.5 text-slate-400" />
+                <UserIcon className="w-3.5 h-3.5 text-slate-400" />
                 Profile
               </button>
               <button
