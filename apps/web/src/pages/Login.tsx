@@ -47,7 +47,7 @@ export default function Login() {
 
       if (mode === 'signup') {
         if (!agreed) throw new Error('Please agree to the Privacy Policy to create an account.')
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
@@ -57,6 +57,12 @@ export default function Login() {
           },
         })
         if (error) throw error
+        // Supabase never creates a second account for an email that's already
+        // registered. Instead it returns a placeholder user with no identities
+        // (and sends nothing), so say so rather than "Account created".
+        if (data.user && data.user.identities?.length === 0) {
+          throw new Error('An account with this email already exists. Sign in instead — use "Forgot password?" if you don\'t remember it, or "Continue with Google" if you signed up with Google.')
+        }
         setSuccess('Account created! Check your email to confirm, then sign in.')
         setMode('signin')
         setLoading(false)
@@ -135,31 +141,6 @@ export default function Login() {
                 </button>
               ))}
             </div>
-          )}
-
-          {mode !== 'forgot' && (
-            <>
-              <button
-                type="button"
-                onClick={handleGoogle}
-                disabled={loading || needsAgreement}
-                className="w-full flex items-center justify-center gap-3 border border-slate-200 bg-white text-slate-700 font-semibold py-3 rounded-xl hover:bg-slate-50 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm"
-              >
-                <GoogleLogo />
-                Continue with Google
-              </button>
-              {mode === 'signin' && (
-                <p className="mt-2 text-center text-[11px] text-slate-400">
-                  New here? Continuing with Google creates an account and means you agree to our{' '}
-                  <Link to="/privacy" target="_blank" className="text-slate-500 underline-offset-2 hover:underline">Privacy Policy</Link>.
-                </p>
-              )}
-              <div className="flex items-center gap-3 my-5">
-                <div className="h-px flex-1 bg-slate-100" />
-                <span className="text-xs font-medium text-slate-400">or use email</span>
-                <div className="h-px flex-1 bg-slate-100" />
-              </div>
-            </>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -274,6 +255,32 @@ export default function Login() {
               </button>
             )}
           </form>
+
+          {/* Google, below the email form */}
+          {mode !== 'forgot' && (
+            <>
+              <div className="flex items-center gap-3 my-5">
+                <div className="h-px flex-1 bg-slate-100" />
+                <span className="text-xs font-medium text-slate-400">or</span>
+                <div className="h-px flex-1 bg-slate-100" />
+              </div>
+              <button
+                type="button"
+                onClick={handleGoogle}
+                disabled={loading || needsAgreement}
+                className="w-full flex items-center justify-center gap-3 border border-slate-200 bg-white text-slate-700 font-semibold py-3 rounded-xl hover:bg-slate-50 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm"
+              >
+                <GoogleLogo />
+                Continue with Google
+              </button>
+              {mode === 'signin' && (
+                <p className="mt-2 text-center text-[11px] text-slate-400">
+                  New here? Continuing with Google creates an account and means you agree to our{' '}
+                  <Link to="/privacy" target="_blank" className="text-slate-500 underline-offset-2 hover:underline">Privacy Policy</Link>.
+                </p>
+              )}
+            </>
+          )}
         </div>
 
         <p className="text-center text-xs text-slate-400 mt-6">
