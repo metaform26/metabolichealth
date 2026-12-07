@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   LogOut,
   Activity,
+  Lock,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { supabase } from '@/lib/supabase'
@@ -94,7 +95,14 @@ export function Sidebar() {
       </nav>
 
       {/* Footer */}
-      <div className="border-t border-slate-100 pt-4">
+      <div className="border-t border-slate-100 pt-4 space-y-1">
+        <Link
+          to="/privacy"
+          className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-all"
+        >
+          <Lock className="w-4 h-4 text-slate-400" />
+          Privacy Policy
+        </Link>
         <button onClick={handleLogout} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-all w-full">
           <LogOut className="w-4 h-4 text-slate-400" />
           Log out

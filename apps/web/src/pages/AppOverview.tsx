@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Topbar } from '@/components/layout/topbar'
 import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -45,15 +46,15 @@ export default function AppOverview() {
               <CardEyebrow>Privacy & permissions</CardEyebrow>
               <CardTitle>Data Access</CardTitle>
             </div>
-            <Badge variant="green">HIPAA-eligible</Badge>
+            <Badge variant="green">Your data</Badge>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
               {[
-                { label: 'Read-only access', desc: 'We only read device data — we never write back to your health platforms.' },
-                { label: 'Encrypted in transit', desc: 'All data is transferred over TLS/HTTPS and stored in an encrypted Supabase instance.' },
-                { label: 'No third-party sharing', desc: 'Your health data is never sold or shared with advertisers or data brokers.' },
-                { label: 'Revoke anytime', desc: 'Disconnect any device above at any time. Existing logs are preserved unless you delete them.' },
+                { label: 'Encrypted', desc: 'Data is sent over secure HTTPS connections and stored with providers that encrypt it at rest.' },
+                { label: 'Only you and your care team', desc: 'Other users can’t see your records. Authorized clinicians at Mandal Medical Care PLLC can view them to support your care.' },
+                { label: 'No selling or advertising', desc: 'Your health data is never sold or shared with advertisers or data brokers.' },
+                { label: 'Copy or delete on request', desc: 'Email admin.metaform@gmail.com to get a copy of your data or have it deleted.' },
               ].map(({ label, desc }) => (
                 <div key={label} className="flex gap-3">
                   <span className="text-green-500 font-bold text-sm mt-0.5">✓</span>
@@ -64,6 +65,9 @@ export default function AppOverview() {
                 </div>
               ))}
             </div>
+            <Link to="/privacy" className="inline-block mt-4 text-sm font-semibold text-teal-700 hover:text-teal-900">
+              Read our full Privacy Policy →
+            </Link>
           </CardContent>
         </Card>
 
