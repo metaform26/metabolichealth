@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, AlertCircle, CheckCircle, Activity } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { PRIVACY_CONSENT_KEY, PRIVACY_POLICY_VERSION } from '@/lib/privacy-consent'
 
 type Mode = 'signin' | 'signup' | 'forgot'
 
@@ -17,6 +18,8 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [agreed, setAgreed] = useState(false)
+  const needsAgreement = mode === 'signup' && !agreed
 
   useEffect(() => {
     const err = searchParams.get('error')
@@ -43,11 +46,13 @@ export default function Login() {
       }
 
       if (mode === 'signup') {
+        if (!agreed) throw new Error('Please agree to the Privacy Policy to create an account.')
         const { error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            data: { full_name: fullName },
+            // Record when they agreed to the privacy policy, and to which version.
+            data: { full_name: fullName, privacy_accepted_at: new Date().toISOString(), privacy_policy_version: PRIVACY_POLICY_VERSION },
             emailRedirectTo: `${window.location.origin}/auth/callback`,
           },
         })
@@ -72,6 +77,12 @@ export default function Login() {
   async function handleGoogle() {
     setError(null)
     setSuccess(null)
+    if (needsAgreement) {
+      setError('Please agree to the Privacy Policy to create an account.')
+      return
+    }
+    // Recorded on the account when Google sends them back (see AuthCallback).
+    try { sessionStorage.setItem(PRIVACY_CONSENT_KEY, new Date().toISOString()) } catch { /* ignore */ }
     setLoading(true)
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
@@ -131,12 +142,18 @@ export default function Login() {
               <button
                 type="button"
                 onClick={handleGoogle}
-                disabled={loading}
+                disabled={loading || needsAgreement}
                 className="w-full flex items-center justify-center gap-3 border border-slate-200 bg-white text-slate-700 font-semibold py-3 rounded-xl hover:bg-slate-50 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm"
               >
                 <GoogleLogo />
                 Continue with Google
               </button>
+              {mode === 'signin' && (
+                <p className="mt-2 text-center text-[11px] text-slate-400">
+                  New here? Continuing with Google creates an account and means you agree to our{' '}
+                  <Link to="/privacy" target="_blank" className="text-slate-500 underline-offset-2 hover:underline">Privacy Policy</Link>.
+                </p>
+              )}
               <div className="flex items-center gap-3 my-5">
                 <div className="h-px flex-1 bg-slate-100" />
                 <span className="text-xs font-medium text-slate-400">or use email</span>
@@ -210,6 +227,21 @@ export default function Login() {
               </div>
             )}
 
+            {mode === 'signup' && (
+              <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-teal-600 shrink-0"
+                />
+                <span>
+                  I have read and agree to the{' '}
+                  <Link to="/privacy" target="_blank" className="font-semibold text-teal-700 hover:underline">Privacy Policy</Link>.
+                </span>
+              </label>
+            )}
+
             {error && (
               <div className="flex gap-2 p-3 bg-red-50 border border-red-100 rounded-xl text-red-700">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -226,7 +258,7 @@ export default function Login() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || needsAgreement}
               className="w-full bg-teal-700 text-white font-semibold py-3 rounded-xl hover:bg-teal-800 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm shadow-md shadow-teal-100 mt-1"
             >
               {loading ? 'Please wait…' : cta}
@@ -245,7 +277,10 @@ export default function Login() {
         </div>
 
         <p className="text-center text-xs text-slate-400 mt-6">
-          🔒 HIPAA-eligible · Encrypted storage · No data selling
+          🔒 Encrypted storage · No data selling
+        </p>
+        <p className="text-center text-xs mt-2">
+          <Link to="/privacy" className="text-slate-400 hover:text-teal-700 underline-offset-2 hover:underline">Privacy Policy</Link>
         </p>
       </div>
     </div>

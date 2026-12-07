@@ -15,6 +15,7 @@ import Explore from '@/pages/Explore'
 import Devices from '@/pages/Devices'
 import Admin from '@/pages/Admin'
 import AppOverview from '@/pages/AppOverview'
+import Privacy from '@/pages/Privacy'
 
 function ProtectedLayout() {
   const navigate = useNavigate()
@@ -61,6 +62,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/privacy" element={<Privacy />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/auth/reset-password" element={<ResetPassword />} />
         <Route path="/onboarding" element={<Onboarding />} />
