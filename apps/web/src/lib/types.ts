@@ -50,7 +50,10 @@ export interface BaselineData {
 }
 
 export interface UserProfile {
+  // Kept in step with dateOfBirth (see lib/age.ts); older accounts may have
+  // only an age until they add their date of birth on the Profile page.
   age: number
+  dateOfBirth: string | null // 'YYYY-MM-DD'
   sex: Sex
   heightInches: number
   weightLbs: number

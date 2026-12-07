@@ -2,6 +2,7 @@
 
 import { X, AlertTriangle } from 'lucide-react'
 import { NumberInput } from '@/components/ui/number-input'
+import { DobInput } from '@/components/ui/dob-input'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import type { UserProfile, ActivityLevel, GoalType, Symptom, ConditionFocus } from '@/lib/types'
@@ -171,13 +172,18 @@ export function OnboardingPanel({ profile, onChange, onClose }: OnboardingPanelP
       <section className="space-y-3">
         <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Body Metrics</p>
         <div className="grid grid-cols-2 gap-3">
-          <NumberInput
-            label="Age"
-            min={18}
-            max={100}
-            value={profile.age}
-            onValueChange={(v) => update('age', v)}
-          />
+          <div className="col-span-2 grid gap-1.5">
+            <label htmlFor="date-of-birth" className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+              Date of birth
+            </label>
+            <DobInput
+              id="date-of-birth"
+              className="bg-slate-50 px-3.5"
+              value={profile.dateOfBirth}
+              onChange={(dob, age) => onChange({ ...profile, dateOfBirth: dob, age: age ?? profile.age })}
+              emptyHint={`Using age ${profile.age} for now. Add your date of birth so it stays up to date.`}
+            />
+          </div>
           <Select
             label="Sex"
             value={profile.sex}

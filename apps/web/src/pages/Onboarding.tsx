@@ -3,11 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { Activity, ChevronRight, Loader2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { NumberInput } from '@/components/ui/number-input'
+import { DobInput } from '@/components/ui/dob-input'
+import { dobError, formatDob } from '@/lib/age'
 import { checkTimeline, getMinBodyFat } from '@/components/onboarding/onboarding-panel'
 import type { UserProfile, ActivityLevel, GoalType, Symptom } from '@/lib/types'
 
 const defaultProfile: UserProfile = {
   age: 35,
+  dateOfBirth: null,
   sex: 'female',
   heightInches: 65,
   weightLbs: 160,
@@ -112,6 +115,7 @@ export default function Onboarding() {
         .upsert({
           user_id: session.user.id,
           age: profile.age,
+          date_of_birth: profile.dateOfBirth,
           sex: profile.sex,
           height_inches: profile.heightInches,
           weight_lbs: profile.weightLbs,
@@ -153,7 +157,7 @@ export default function Onboarding() {
   }
 
   const canNext = (() => {
-    if (step === 0) return fullName.trim().length > 0
+    if (step === 0) return fullName.trim().length > 0 && !dobError(profile.dateOfBirth)
     if (step === 1) return profile.age >= 18 && profile.weightLbs >= 80 && profile.heightInches >= 48
     return true
   })()
@@ -220,9 +224,11 @@ export default function Onboarding() {
                   ))}
                 </div>
               </Field>
-              <Field label="Age">
-                <NumberInput min={18} max={100} value={profile.age}
-                  onValueChange={(v) => update('age', v)} className={inputCls} />
+              <Field label="Date of birth">
+                <DobInput
+                  value={profile.dateOfBirth}
+                  onChange={(dob, age) => setProfile((p) => ({ ...p, dateOfBirth: dob, age: age ?? p.age }))}
+                />
               </Field>
             </div>
           )}
@@ -360,6 +366,7 @@ export default function Onboarding() {
                 {[
                   { label: 'Name',         value: fullName || '—' },
                   { label: 'Sex / Age',    value: `${profile.sex} · ${profile.age} yrs` },
+                  { label: 'Date of birth', value: profile.dateOfBirth ? formatDob(profile.dateOfBirth) : '—' },
                   { label: 'Height',       value: `${profile.heightInches} in` },
                   { label: 'Weight',       value: `${profile.weightLbs} lbs` },
                   { label: 'Body fat',     value: `${profile.bodyFatPercent}%` },

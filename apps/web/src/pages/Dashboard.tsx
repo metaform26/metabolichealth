@@ -9,10 +9,12 @@ import { MacroBars } from '@/components/dashboard/macro-bars'
 import { PlanBlocks } from '@/components/dashboard/plan-blocks'
 import { calculatePrescription } from '@/lib/metabolic-engine'
 import { supabase } from '@/lib/supabase'
+import { ageFromDob } from '@/lib/age'
 import type { UserProfile, MetabolicPrescription, ActivityLevel, GoalType, Symptom, ConditionFocus } from '@/lib/types'
 
 const fallbackProfile: UserProfile = {
   age: 35,
+  dateOfBirth: null,
   sex: 'female',
   heightInches: 65,
   weightLbs: 160,
@@ -41,7 +43,8 @@ export default function Dashboard() {
         .single()
       if (data) {
         setProfile({
-          age: data.age,
+          age: data.date_of_birth ? ageFromDob(data.date_of_birth) : data.age,
+          dateOfBirth: data.date_of_birth ?? null,
           sex: data.sex as 'male' | 'female',
           heightInches: data.height_inches,
           weightLbs: data.weight_lbs,
