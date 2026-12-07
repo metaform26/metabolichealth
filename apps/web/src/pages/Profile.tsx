@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/compone
 import { Button } from '@/components/ui/button'
 import { OnboardingPanel } from '@/components/onboarding/onboarding-panel'
 import { supabase } from '@/lib/supabase'
+import { ageFromDob, dobError } from '@/lib/age'
 import { loadDisplayProfile, isEmbeddedImage } from '@/lib/display-profile'
 import { AlertCircle, CheckCircle, Camera, ChevronLeft, AlertTriangle } from 'lucide-react'
 import { checkTimeline, getMinBodyFat } from '@/components/onboarding/onboarding-panel'
@@ -12,6 +13,7 @@ import type { UserProfile, ActivityLevel, GoalType, Symptom, ConditionFocus } fr
 
 const fallbackProfile: UserProfile = {
   age: 35,
+  dateOfBirth: null,
   sex: 'female',
   heightInches: 65,
   weightLbs: 160,
@@ -94,7 +96,8 @@ export default function Profile() {
 
       if (data) {
         setProfile({
-          age: data.age,
+          age: data.date_of_birth ? ageFromDob(data.date_of_birth) : data.age,
+          dateOfBirth: data.date_of_birth ?? null,
           sex: data.sex as 'male' | 'female',
           heightInches: data.height_inches,
           weightLbs: data.weight_lbs,
@@ -148,6 +151,16 @@ export default function Profile() {
     setError(null)
     setSuccess(false)
 
+    // Date of birth is optional here (older accounts only have an age), but must be valid
+    if (profile.dateOfBirth) {
+      const dobProblem = dobError(profile.dateOfBirth)
+      if (dobProblem) {
+        setError(`Date of birth: ${dobProblem}`)
+        setSaving(false)
+        return
+      }
+    }
+
     // Body fat minimum check
     const minBf = getMinBodyFat(profile.sex)
     if (profile.userGoals.targetBodyFatPercent !== null && profile.userGoals.targetBodyFatPercent < minBf) {
@@ -177,6 +190,7 @@ export default function Profile() {
 
       const payload = {
         age: profile.age,
+        date_of_birth: profile.dateOfBirth,
         sex: profile.sex,
         height_inches: profile.heightInches,
         weight_lbs: profile.weightLbs,

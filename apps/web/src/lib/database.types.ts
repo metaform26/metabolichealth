@@ -3,7 +3,7 @@ export type UserRole = 'patient' | 'clinician' | 'coach' | 'admin'
 type UserHealthProfileOptionalColumn =
   | 'target_weight_lbs' | 'target_body_fat_percent' | 'target_days' | 'condition_focus'
   | 'baseline_weight_lbs' | 'baseline_body_fat_percent' | 'baseline_waist_inches'
-  | 'baseline_bmi' | 'baseline_lean_mass_lbs' | 'baseline_date'
+  | 'baseline_bmi' | 'baseline_lean_mass_lbs' | 'baseline_date' | 'date_of_birth'
 
 export type Json =string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
@@ -29,6 +29,7 @@ export interface Database {
           id: string
           user_id: string
           age: number
+          date_of_birth: string | null
           sex: 'male' | 'female'
           height_inches: number
           weight_lbs: number
