@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, AlertCircle, CheckCircle, Activity } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { PRIVACY_CONSENT_KEY, PRIVACY_POLICY_VERSION } from '@/lib/privacy-consent'
+import { PRIVACY_POLICY_VERSION } from '@/lib/privacy-consent'
 
 type Mode = 'signin' | 'signup' | 'forgot'
 
@@ -13,19 +13,20 @@ export default function Login() {
   const [mode, setMode] = useState<Mode>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [agreed, setAgreed] = useState(false)
   const [fullName, setFullName] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
-  const [agreed, setAgreed] = useState(false)
-  const needsAgreement = mode === 'signup' && !agreed
 
   useEffect(() => {
     const err = searchParams.get('error')
     if (err === 'auth_callback_failed') setError('Authentication failed. Please try again.')
     if (err === 'not_admin') setError('You do not have admin access.')
     if (searchParams.get('confirmed') === '1') setSuccess('Email confirmed! Please sign in.')
+    if (searchParams.get('declined') === '1') setSuccess('Your account was deleted. You can sign up again any time.')
   }, [searchParams])
 
   async function handleSubmit(e: React.FormEvent) {
@@ -46,12 +47,14 @@ export default function Login() {
       }
 
       if (mode === 'signup') {
+        if (password !== confirmPassword) throw new Error("Passwords don't match. Please type the same password in both boxes.")
         if (!agreed) throw new Error('Please agree to the Privacy Policy to create an account.')
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            // Record when they agreed to the privacy policy, and to which version.
+            // The checkbox agreement; a database trigger records it in
+            // privacy_consents when the account is created.
             data: { full_name: fullName, privacy_accepted_at: new Date().toISOString(), privacy_policy_version: PRIVACY_POLICY_VERSION },
             emailRedirectTo: `${window.location.origin}/auth/callback`,
           },
@@ -83,12 +86,6 @@ export default function Login() {
   async function handleGoogle() {
     setError(null)
     setSuccess(null)
-    if (needsAgreement) {
-      setError('Please agree to the Privacy Policy to create an account.')
-      return
-    }
-    // Recorded on the account when Google sends them back (see AuthCallback).
-    try { sessionStorage.setItem(PRIVACY_CONSENT_KEY, new Date().toISOString()) } catch { /* ignore */ }
     setLoading(true)
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
@@ -108,6 +105,9 @@ export default function Login() {
   }
 
   const { heading, sub, cta } = titles[mode]
+  // Show the mismatch once they've started typing the second password.
+  const passwordsMismatch = mode === 'signup' && confirmPassword.length > 0 && confirmPassword !== password
+  const signupIncomplete = mode === 'signup' && (!agreed || confirmPassword !== password)
 
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
@@ -130,7 +130,7 @@ export default function Login() {
                 <button
                   key={m}
                   type="button"
-                  onClick={() => { setMode(m); setError(null); setSuccess(null) }}
+                  onClick={() => { setMode(m); setError(null); setSuccess(null); setConfirmPassword('') }}
                   className={`flex-1 text-sm font-semibold py-2 rounded-lg transition-all ${
                     mode === m
                       ? 'bg-white text-slate-900 shadow-sm'
@@ -209,6 +209,24 @@ export default function Login() {
             )}
 
             {mode === 'signup' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Confirm password</label>
+                <input
+                  type={showPw ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Type it again"
+                  required
+                  autoComplete="new-password"
+                  className={`w-full border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:border-transparent transition-all placeholder:text-slate-300 ${
+                    passwordsMismatch ? 'border-red-300 focus:ring-red-400' : 'border-slate-200 focus:ring-teal-500'
+                  }`}
+                />
+                {passwordsMismatch && <p className="mt-1.5 text-xs text-red-500">Passwords don't match.</p>}
+              </div>
+            )}
+
+            {mode === 'signup' && (
               <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -239,7 +257,7 @@ export default function Login() {
 
             <button
               type="submit"
-              disabled={loading || needsAgreement}
+              disabled={loading || signupIncomplete}
               className="w-full bg-teal-700 text-white font-semibold py-3 rounded-xl hover:bg-teal-800 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm shadow-md shadow-teal-100 mt-1"
             >
               {loading ? 'Please wait…' : cta}
@@ -267,16 +285,15 @@ export default function Login() {
               <button
                 type="button"
                 onClick={handleGoogle}
-                disabled={loading || needsAgreement}
+                disabled={loading}
                 className="w-full flex items-center justify-center gap-3 border border-slate-200 bg-white text-slate-700 font-semibold py-3 rounded-xl hover:bg-slate-50 active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed text-sm"
               >
                 <GoogleLogo />
                 Continue with Google
               </button>
-              {mode === 'signin' && (
+              {mode === 'signup' && (
                 <p className="mt-2 text-center text-[11px] text-slate-400">
-                  New here? Continuing with Google creates an account and means you agree to our{' '}
-                  <Link to="/privacy" target="_blank" className="text-slate-500 underline-offset-2 hover:underline">Privacy Policy</Link>.
+                  With Google, you’ll review and agree to our Privacy Policy right after signing in.
                 </p>
               )}
             </>

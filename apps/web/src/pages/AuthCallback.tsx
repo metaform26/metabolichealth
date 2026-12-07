@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
-import { recordPendingPrivacyConsent } from '@/lib/privacy-consent'
 
 export default function AuthCallback() {
   const navigate = useNavigate()
@@ -27,10 +26,9 @@ export default function AuthCallback() {
     // (code verifier already consumed) even though the session was set up
     // correctly, which previously sent confirmed users to /login with a
     // bogus "Authentication failed" error.
-    supabase.auth.getSession().then(async ({ data: { session }, error }) => {
+    supabase.auth.getSession().then(({ data: { session }, error }) => {
       if (session && !error) {
-        // After Google sign-in: record the privacy-policy agreement made on the login page.
-        await recordPendingPrivacyConsent(session.user).catch(() => {})
+        // New accounts are sent on to /consent by the app's route checks.
         navigate(next, { replace: true })
       } else if (code) {
         // A `code` is present but no session was created — this happens when

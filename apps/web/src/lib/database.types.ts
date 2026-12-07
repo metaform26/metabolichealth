@@ -148,6 +148,22 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['messages']['Insert']>
         Relationships: []
       }
+      privacy_consents: {
+        Row: {
+          user_id: string
+          accepted_at: string
+          policy_version: string
+          source: 'accepted' | 'existing_user'
+        }
+        Insert: {
+          user_id: string
+          accepted_at?: string
+          policy_version: string
+          source?: 'accepted' | 'existing_user'
+        }
+        Update: Partial<Database['public']['Tables']['privacy_consents']['Insert']>
+        Relationships: []
+      }
       subscriptions: {
         Row: {
           id: string
@@ -167,6 +183,7 @@ export interface Database {
     Views: Record<string, never>
     Functions: {
       is_admin: { Args: Record<string, never>; Returns: boolean }
+      decline_privacy_and_delete_account: { Args: Record<string, never>; Returns: undefined }
     }
   }
 }
