@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/compone
 import { Button } from '@/components/ui/button'
 import { OnboardingPanel } from '@/components/onboarding/onboarding-panel'
 import { supabase } from '@/lib/supabase'
+import { loadDisplayProfile, isEmbeddedImage } from '@/lib/display-profile'
 import { AlertCircle, CheckCircle, Camera, ChevronLeft, AlertTriangle } from 'lucide-react'
 import { checkTimeline, getMinBodyFat } from '@/components/onboarding/onboarding-panel'
 import type { UserProfile, ActivityLevel, GoalType, Symptom, ConditionFocus } from '@/lib/types'
@@ -28,7 +29,6 @@ const fallbackProfile: UserProfile = {
 // Profile pictures live in Supabase Storage (avatars/<user id>/avatar.jpg); only
 // the short URL goes in user_metadata. A picture stored in user_metadata itself
 // ends up in every login token and makes Supabase reject all requests.
-const isEmbeddedImage = (url: string | null | undefined) => !!url && url.startsWith('data:')
 
 async function uploadAvatar(userId: string, image: Blob): Promise<string> {
   const path = `${userId}/avatar.jpg`
@@ -68,13 +68,16 @@ export default function Profile() {
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (!session) return
       setEmail(session.user.email ?? '')
-      setFullName((session.user.user_metadata?.full_name as string) ?? '')
-      const storedAvatar = (session.user.user_metadata?.avatar_url as string) ?? null
-      setAvatarUrl(storedAvatar)
-      // A picture from before avatars moved to Storage: keep showing it and
-      // move it to Storage on the next save, so the user doesn't lose it.
-      if (isEmbeddedImage(storedAvatar)) {
-        fetch(storedAvatar!).then((r) => r.blob()).then(setAvatarFile).catch(() => setAvatarUrl(null))
+      const display = await loadDisplayProfile(session.user)
+      setFullName(display.name)
+      const metaAvatar = (session.user.user_metadata?.avatar_url as string) ?? null
+      if (isEmbeddedImage(metaAvatar)) {
+        // A picture from before avatars moved to Storage: keep showing it and
+        // move it to Storage on the next save, so the user doesn't lose it.
+        setAvatarUrl(metaAvatar)
+        fetch(metaAvatar!).then((r) => r.blob()).then(setAvatarFile).catch(() => setAvatarUrl(display.avatarUrl))
+      } else {
+        setAvatarUrl(display.avatarUrl)
       }
 
       const { data, error: healthError } = await supabase
@@ -215,16 +218,18 @@ export default function Profile() {
       }
       if (avatarFile) savedAvatarUrl = await uploadAvatar(session.user.id, avatarFile)
 
-      const { error: metaError } = await supabase.auth.updateUser({
-        data: { full_name: fullName, avatar_url: savedAvatarUrl },
-      })
-      if (metaError) throw new Error(`Auth: ${metaError.message ?? JSON.stringify(metaError)}`)
-
+      // profiles holds the user's own name and photo (Google sign-in overwrites
+      // user_metadata). Save it first: updateUser below tells the top bar to refresh.
       const { error: nameError } = await supabase
         .from('profiles')
         .update({ full_name: fullName, avatar_url: savedAvatarUrl })
         .eq('user_id', session.user.id)
       if (nameError) throw new Error(`Profile: ${nameError.message}`)
+
+      const { error: metaError } = await supabase.auth.updateUser({
+        data: { full_name: fullName, avatar_url: savedAvatarUrl },
+      })
+      if (metaError) throw new Error(`Auth: ${metaError.message ?? JSON.stringify(metaError)}`)
 
       setAvatarFile(null)
       setAvatarUrl(savedAvatarUrl)

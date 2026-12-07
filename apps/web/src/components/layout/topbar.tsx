@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { Button } from '@/components/ui/button'
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
+import { loadDisplayProfile } from '@/lib/display-profile'
 import { useNavigate } from 'react-router-dom'
 
 interface TopbarProps {
@@ -18,12 +19,14 @@ export function Topbar({ title, eyebrow, actions }: TopbarProps) {
   const navigate = useNavigate()
 
   useEffect(() => {
-    function show(user: User | null | undefined) {
-      const email = user?.email ?? ''
-      const name = (user?.user_metadata?.full_name as string) ?? email
-      const avatar = (user?.user_metadata?.avatar_url as string) ?? null
-      // Ignore pictures from before avatars moved to Storage (embedded data URLs).
-      setAvatarUrl(avatar && !avatar.startsWith('data:') ? avatar : null)
+    let active = true
+    async function show(user: User | null | undefined) {
+      if (!user) return
+      const email = user.email ?? ''
+      const display = await loadDisplayProfile(user)
+      if (!active) return
+      const name = display.name || email
+      setAvatarUrl(display.avatarUrl)
       setInitials(
         name
           .split(' ')
@@ -35,8 +38,11 @@ export function Topbar({ title, eyebrow, actions }: TopbarProps) {
     }
     supabase.auth.getSession().then(({ data }) => show(data.session?.user))
     // Picks up a new name or picture as soon as Profile saves it.
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => show(session?.user))
-    return () => subscription.unsubscribe()
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      // Deferred: Supabase advises against calling it from inside this callback.
+      setTimeout(() => show(session?.user), 0)
+    })
+    return () => { active = false; subscription.unsubscribe() }
   }, [])
 
   async function handleSignOut() {
