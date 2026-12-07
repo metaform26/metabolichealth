@@ -16,15 +16,21 @@ import Devices from '@/pages/Devices'
 import Admin from '@/pages/Admin'
 import AppOverview from '@/pages/AppOverview'
 import Privacy from '@/pages/Privacy'
+import Consent from '@/pages/Consent'
+import { hasPrivacyConsent } from '@/lib/privacy-consent'
 
 function ProtectedLayout() {
   const navigate = useNavigate()
   const [checking, setChecking] = useState(true)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (!session) {
         navigate('/login', { replace: true })
+      } else if (!(await hasPrivacyConsent(session.user.id).catch(() => true))) {
+        // New accounts agree to the privacy policy before anything else.
+        // (If the check itself fails, don't lock existing users out.)
+        navigate('/consent', { replace: true })
       } else if (!session.user.user_metadata?.onboarded) {
         navigate('/onboarding', { replace: true })
       }
@@ -57,6 +63,28 @@ function ProtectedLayout() {
   )
 }
 
+// Onboarding sits outside ProtectedLayout, so it gets its own check: signed in,
+// and agreed to the privacy policy.
+function RequireConsent({ children }: { children: React.ReactNode }) {
+  const navigate = useNavigate()
+  const [ok, setOk] = useState(false)
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) { navigate('/login', { replace: true }); return }
+      if (!(await hasPrivacyConsent(session.user.id).catch(() => true))) { navigate('/consent', { replace: true }); return }
+      setOk(true)
+    })
+  }, [navigate])
+  if (!ok) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50">
+        <div className="w-8 h-8 border-2 border-teal-700 border-t-transparent rounded-full animate-spin" />
+      </div>
+    )
+  }
+  return <>{children}</>
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -65,7 +93,8 @@ export default function App() {
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/auth/reset-password" element={<ResetPassword />} />
-        <Route path="/onboarding" element={<Onboarding />} />
+        <Route path="/consent" element={<Consent />} />
+        <Route path="/onboarding" element={<RequireConsent><Onboarding /></RequireConsent>} />
         <Route element={<ProtectedLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/profile" element={<Profile />} />

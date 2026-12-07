@@ -1,23 +1,38 @@
-import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 
-// Privacy policy consent, recorded on the account as user_metadata
-// privacy_accepted_at / privacy_policy_version. Bump the version when the
-// policy (src/pages/Privacy.tsx) changes meaningfully.
+// Privacy policy agreement (table: privacy_consents).
+//
+// New accounts see the /consent screen after signing up (email or Google) and
+// before Onboarding. "Agree" adds a row; "Decline" deletes the account. An
+// account that never answers is deleted by a daily job after 7 days. Accounts
+// that existed before this was added have an 'existing_user' row and are
+// never asked.
+
+// Bump when the policy (src/pages/Privacy.tsx) changes meaningfully.
 export const PRIVACY_POLICY_VERSION = '2026-12-06'
 
-// Google sign-in leaves the app, so the moment of agreeing is kept here until
-// Google sends the user back to /auth/callback.
-export const PRIVACY_CONSENT_KEY = 'privacy-consent-at'
+export async function hasPrivacyConsent(userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('privacy_consents')
+    .select('user_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return !!data
+}
 
-export async function recordPendingPrivacyConsent(user: User): Promise<void> {
-  let acceptedAt: string | null = null
-  try {
-    acceptedAt = sessionStorage.getItem(PRIVACY_CONSENT_KEY)
-    sessionStorage.removeItem(PRIVACY_CONSENT_KEY)
-  } catch { /* storage unavailable */ }
-  if (!acceptedAt || user.user_metadata?.privacy_accepted_at) return
-  await supabase.auth.updateUser({
-    data: { privacy_accepted_at: acceptedAt, privacy_policy_version: PRIVACY_POLICY_VERSION },
-  })
+export async function acceptPrivacyPolicy(userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('privacy_consents')
+    .insert({ user_id: userId, policy_version: PRIVACY_POLICY_VERSION, source: 'accepted' })
+  // 23505 = already recorded (e.g. agreed in another tab): that's fine.
+  if (error && error.code !== '23505') throw new Error(error.message)
+}
+
+// Deletes the signed-in account (only allowed before agreeing and before
+// onboarding), then clears the session from this browser.
+export async function declineAndDeleteAccount(): Promise<void> {
+  const { error } = await supabase.rpc('decline_privacy_and_delete_account')
+  if (error) throw new Error(error.message)
+  await supabase.auth.signOut({ scope: 'local' })
 }
