@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase'
 // from the Google sign-in consent screen. Keep it in step with what the app
 // actually collects and which services it sends data to.
 
-export const PRIVACY_EFFECTIVE_DATE = 'December 6, 2026'
+export const PRIVACY_EFFECTIVE_DATE = 'December 23, 2026'
 const COMPANY = 'Mandal Medical Care PLLC'
 const CONTACT_EMAIL = 'admin.metaform@gmail.com'
 
@@ -46,7 +46,7 @@ export function PrivacyPolicyContent() {
         <List items={[
           <><strong>Account information:</strong> your name, email address, password (stored only in encrypted, hashed form by our sign-in provider), and profile picture. If you sign in with Google, we receive your name, email address and Google profile picture from Google.</>,
           <><strong>Health profile:</strong> age, sex, height, weight, body fat, waist measurement, activity level, goals, health conditions, symptoms, and whether you take a GLP-1 or weight-loss medication.</>,
-          <><strong>Tracking data:</strong> meals you log (with calories and nutrients), daily calories, protein, steps and water, and progress check-ins (weight, waist, body fat).</>,
+          <><strong>Tracking data:</strong> meals you log (with calories and nutrients), daily calories, protein, steps and water, glucose readings you enter, and progress check-ins (weight, waist, body fat).</>,
           <><strong>Photos:</strong> meal photos and progress photos. These are kept on your device; a meal photo is sent for analysis only when you choose to analyze it (see below). Your profile picture is stored with your account.</>,
           <><strong>Technical information:</strong> our hosting and database providers automatically record basic technical data such as IP address, browser type and request times, for security and to keep the service running.</>,
         ]} />
