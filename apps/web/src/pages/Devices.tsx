@@ -1,11 +1,16 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Topbar } from '@/components/layout/topbar'
 import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { StatCard } from '@/components/ui/stat-card'
 import { Watch } from 'lucide-react'
 import { useIsAdmin } from '@/lib/use-is-admin'
+import {
+  disconnectDexcom, formatGlucose, loadDexcom, startDexcomConnection, summarizeGlucose,
+  type DexcomData,
+} from '@/lib/dexcom'
 
 interface Integration {
   id: string
@@ -42,14 +47,6 @@ const INITIAL_INTEGRATIONS: Integration[] = [
     color: 'bg-violet-500',
   },
   {
-    id: 'cgm',
-    icon: 'G',
-    name: 'CGM Device',
-    description: 'Glucose trends for diabetes, prediabetes, insulin resistance, or GLP-1 care.',
-    connected: false,
-    color: 'bg-amber-500',
-  },
-  {
     id: 'wearables',
     icon: 'W',
     name: 'Other Wearables',
@@ -65,7 +62,10 @@ const EMPTY_METRICS = {
   heartRate: '—',
   exerciseCalories: '—',
   weight: '—',
-  glucose: '—',
+}
+
+function formatTime(time: string): string {
+  return new Date(time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 // The Devices page is still being built, so only admins can preview it.
@@ -106,8 +106,37 @@ export default function Devices() {
 
 function DevicesContent() {
   const [integrations, setIntegrations] = useState<Integration[]>(INITIAL_INTEGRATIONS)
+  const location = useLocation()
+  const [dexcom, setDexcom] = useState<DexcomData | null>(null)
+  const [dexcomBusy, setDexcomBusy] = useState(true)
+  const [dexcomError, setDexcomError] = useState<string | null>(
+    (location.state as { dexcomError?: string } | null)?.dexcomError ?? null,
+  )
 
-  const connectedCount = integrations.filter((i) => i.connected).length
+  useEffect(() => {
+    loadDexcom()
+      .then(setDexcom, (e: Error) => setDexcomError((prev) => prev ?? e.message))
+      .finally(() => setDexcomBusy(false))
+  }, [])
+
+  const glucose = summarizeGlucose(dexcom?.readings ?? [])
+  const connectedCount = integrations.filter((i) => i.connected).length + (dexcom?.connected ? 1 : 0)
+
+  async function handleDexcom(action: 'connect' | 'disconnect') {
+    setDexcomBusy(true)
+    setDexcomError(null)
+    try {
+      if (action === 'connect') {
+        await startDexcomConnection() // leaves the page, so stay busy
+        return
+      }
+      await disconnectDexcom()
+      setDexcom(null)
+    } catch (e) {
+      setDexcomError((e as Error).message)
+    }
+    setDexcomBusy(false)
+  }
 
   function toggleConnection(id: string) {
     setIntegrations((prev) => prev.map((i) => (i.id === id ? { ...i, connected: !i.connected } : i)))
@@ -131,7 +160,7 @@ function DevicesContent() {
             <StatCard label="Heart Rate" value={EMPTY_METRICS.heartRate} sub="Resting avg" />
             <StatCard label="Exercise Cal." value={EMPTY_METRICS.exerciseCalories} sub="Active burn" accent />
             <StatCard label="Weight" value={EMPTY_METRICS.weight} sub="Smart scale" />
-            <StatCard label="Glucose" value={EMPTY_METRICS.glucose} sub="CGM reading" />
+            <StatCard label="Glucose" value={glucose ? formatGlucose(glucose.latest) : '—'} sub={glucose ? `mg/dL · ${formatTime(glucose.latest.time)}` : 'CGM reading'} />
           </div>
         </section>
 
@@ -147,6 +176,43 @@ function DevicesContent() {
             </Badge>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <Card>
+              <CardContent>
+                <div className="flex items-start gap-4">
+                  <div className="w-11 h-11 rounded-xl bg-amber-500 flex items-center justify-center text-white font-bold text-lg shrink-0">
+                    G
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <h3 className="font-semibold text-slate-900 text-sm">Dexcom CGM</h3>
+                      {dexcom?.connected && <span className="w-2 h-2 rounded-full bg-green-500 shrink-0" />}
+                      {dexcom?.sandbox && <Badge variant="amber">Test data</Badge>}
+                    </div>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      {dexcom?.needsReconnect
+                        ? 'Your Dexcom sign-in has expired. Reconnect to see your glucose again.'
+                        : dexcom?.connected
+                          ? glucose
+                            ? `24 hours to ${formatTime(glucose.latest.time)}: average ${glucose.average} mg/dL, ${glucose.inRangePercent}% of readings in range (70–180).`
+                            : 'Connected. No glucose readings yet.'
+                          : 'Glucose readings and trends from a Dexcom sensor. Readings arrive about an hour late, so do not use them for treatment decisions.'}
+                    </p>
+                    {dexcomError && <p role="alert" className="mt-1.5 text-xs text-red-600">{dexcomError}</p>}
+                  </div>
+                  <button
+                    onClick={() => handleDexcom(dexcom?.connected ? 'disconnect' : 'connect')}
+                    disabled={dexcomBusy}
+                    className={`shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50 ${
+                      dexcom?.connected
+                        ? 'border border-slate-200 text-slate-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200'
+                        : 'bg-teal-700 text-white hover:bg-teal-800'
+                    }`}
+                  >
+                    {dexcomBusy ? 'Loading…' : dexcom?.connected ? 'Disconnect' : dexcom?.needsReconnect ? 'Reconnect' : 'Connect'}
+                  </button>
+                </div>
+              </CardContent>
+            </Card>
             {integrations.map((integration) => (
               <Card key={integration.id}>
                 <CardContent>

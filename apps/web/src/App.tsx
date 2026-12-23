@@ -13,6 +13,7 @@ import Tracking from '@/pages/Tracking'
 import Progress from '@/pages/Progress'
 import Explore from '@/pages/Explore'
 import Devices from '@/pages/Devices'
+import DexcomCallback from '@/pages/DexcomCallback'
 import Admin from '@/pages/Admin'
 import AppOverview from '@/pages/AppOverview'
 import Privacy from '@/pages/Privacy'
@@ -102,6 +103,7 @@ export default function App() {
           <Route path="/progress" element={<Progress />} />
           <Route path="/explore" element={<Explore />} />
           <Route path="/devices" element={<Devices />} />
+          <Route path="/devices/dexcom/callback" element={<DexcomCallback />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/overview" element={<AppOverview />} />
         </Route>
