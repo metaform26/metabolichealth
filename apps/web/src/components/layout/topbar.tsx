@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
 import { loadDisplayProfile } from '@/lib/display-profile'
+import { getCached, setCached } from '@/lib/page-cache'
 import { useNavigate } from 'react-router-dom'
 
 interface TopbarProps {
@@ -12,9 +13,11 @@ interface TopbarProps {
   actions?: React.ReactNode
 }
 
+const AVATAR_KEY = 'avatar'
+interface Avatar { initials: string; url: string | null }
+
 export function Topbar({ title, eyebrow, actions }: TopbarProps) {
-  const [initials, setInitials] = useState('U')
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+  const [{ initials, url: avatarUrl }, setAvatar] = useState<Avatar>(() => getCached<Avatar>(AVATAR_KEY) ?? { initials: '', url: null })
   const [showMenu, setShowMenu] = useState(false)
   const navigate = useNavigate()
 
@@ -26,18 +29,20 @@ export function Topbar({ title, eyebrow, actions }: TopbarProps) {
       const display = await loadDisplayProfile(user)
       if (!active) return
       const name = display.name || email
-      setAvatarUrl(display.avatarUrl)
-      setInitials(
-        name
+      const avatar: Avatar = {
+        url: display.avatarUrl,
+        initials: name
           .split(' ')
           .map((n: string) => n[0])
           .join('')
           .toUpperCase()
           .slice(0, 2) || email[0]?.toUpperCase() || 'U',
-      )
+      }
+      setAvatar(avatar)
+      setCached(user.id, AVATAR_KEY, avatar)
     }
-    supabase.auth.getSession().then(({ data }) => show(data.session?.user))
-    // Picks up a new name or picture as soon as Profile saves it.
+    // Runs once straight away with the current user, then picks up a new name or
+    // picture as soon as Profile saves it.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       // Deferred: Supabase advises against calling it from inside this callback.
       setTimeout(() => show(session?.user), 0)

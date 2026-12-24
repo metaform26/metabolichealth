@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { setCached } from '@/lib/page-cache'
 import type { Database } from '@/lib/database.types'
 
 // Daily Tracking data, stored in the signed-in user's account:
@@ -149,7 +150,11 @@ async function requireUserId(): Promise<string> {
 
 // ─── Reads ────────────────────────────────────────────────────────────────────
 
-export async function loadDay(date: string): Promise<{ totals: DailyTotals; glucose: DailyGlucose; meals: MealLog[] }> {
+export interface DayData { totals: DailyTotals; glucose: DailyGlucose; meals: MealLog[] }
+
+export const dayKey = (date: string) => `day:${date}`
+
+export async function loadDay(date: string): Promise<DayData> {
   const userId = await requireUserId()
   const [start, end] = localDayRange(date)
   const [daily, meals] = await Promise.all([
@@ -159,7 +164,9 @@ export async function loadDay(date: string): Promise<{ totals: DailyTotals; gluc
   ])
   if (daily.error) throw new Error(daily.error.message)
   if (meals.error) throw new Error(meals.error.message)
-  return { totals: rowToTotals(daily.data), glucose: rowToGlucose(daily.data), meals: (meals.data ?? []).map(rowToMeal) }
+  const day: DayData = { totals: rowToTotals(daily.data), glucose: rowToGlucose(daily.data), meals: (meals.data ?? []).map(rowToMeal) }
+  setCached(userId, dayKey(date), day)
+  return day
 }
 
 // Every saved day, most recent first. Days come from either table, so a day

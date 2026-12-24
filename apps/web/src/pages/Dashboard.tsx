@@ -10,8 +10,8 @@ import { MacroBars } from '@/components/dashboard/macro-bars'
 import { PlanBlocks } from '@/components/dashboard/plan-blocks'
 import { calculatePrescription } from '@/lib/metabolic-engine'
 import { supabase } from '@/lib/supabase'
-import { ageFromDob } from '@/lib/age'
-import type { UserProfile, MetabolicPrescription, ActivityLevel, GoalType, Symptom, ConditionFocus } from '@/lib/types'
+import { loadHealthProfile } from '@/lib/health-profile'
+import type { UserProfile, MetabolicPrescription } from '@/lib/types'
 
 // Nothing is calculated until the user's own profile has loaded, so the page
 // never shows numbers that aren't theirs.
@@ -22,36 +22,9 @@ export default function Dashboard() {
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (!session) return
-      const { data, error } = await supabase
-        .from('user_health_profiles')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .maybeSingle()
-      if (error) throw new Error(error.message)
-      if (!data) {
-        setStatus('missing')
-      } else {
-        setProfile({
-          age: data.date_of_birth ? ageFromDob(data.date_of_birth) : data.age,
-          dateOfBirth: data.date_of_birth ?? null,
-          sex: data.sex as 'male' | 'female',
-          heightInches: data.height_inches,
-          weightLbs: data.weight_lbs,
-          bodyFatPercent: data.body_fat_percent,
-          waistInches: data.waist_inches ?? 34,
-          activityLevel: data.activity_level as ActivityLevel,
-          goal: data.goal as GoalType,
-          userGoals: {
-            targetWeightLbs: data.target_weight_lbs ?? null,
-            targetBodyFatPercent: data.target_body_fat_percent ?? null,
-            targetDays: data.target_days ?? null,
-          },
-          conditionFocus: (data.condition_focus ?? []) as ConditionFocus[],
-          onGlp1: data.on_glp1,
-          symptoms: (data.symptoms ?? []) as Symptom[],
-          conditions: data.conditions ?? [],
-        })
-      }
+      const saved = await loadHealthProfile(session.user.id)
+      if (saved) setProfile(saved)
+      else setStatus('missing')
     }).catch((err) => {
       console.error("Couldn't load the health profile:", err)
       setStatus('failed')

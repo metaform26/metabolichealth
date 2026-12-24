@@ -5,11 +5,14 @@ import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/compone
 import { Button } from '@/components/ui/button'
 import { OnboardingPanel } from '@/components/onboarding/onboarding-panel'
 import { supabase } from '@/lib/supabase'
-import { ageFromDob, dobError } from '@/lib/age'
+import { HEALTH_PROFILE_KEY, loadHealthProfile } from '@/lib/health-profile'
+import { dropCached } from '@/lib/page-cache'
+import { PROGRESS_KEY } from '@/lib/progress-store'
+import { dobError } from '@/lib/age'
 import { loadDisplayProfile, isEmbeddedImage } from '@/lib/display-profile'
 import { AlertCircle, CheckCircle, Camera, ChevronLeft, AlertTriangle } from 'lucide-react'
 import { checkTimeline, getMinBodyFat } from '@/components/onboarding/onboarding-panel'
-import type { UserProfile, ActivityLevel, GoalType, Symptom, ConditionFocus } from '@/lib/types'
+import type { UserProfile } from '@/lib/types'
 
 // Starting values for an account with no saved health profile yet.
 const fallbackProfile: UserProfile = {
@@ -84,36 +87,8 @@ export default function Profile() {
         setAvatarUrl(display.avatarUrl)
       }
 
-      const { data, error: healthError } = await supabase
-        .from('user_health_profiles')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .maybeSingle()
-
-      if (healthError) throw new Error(healthError.message)
-
-      if (data) {
-        setProfile({
-          age: data.date_of_birth ? ageFromDob(data.date_of_birth) : data.age,
-          dateOfBirth: data.date_of_birth ?? null,
-          sex: data.sex as 'male' | 'female',
-          heightInches: data.height_inches,
-          weightLbs: data.weight_lbs,
-          bodyFatPercent: data.body_fat_percent,
-          waistInches: data.waist_inches ?? 34,
-          activityLevel: data.activity_level as ActivityLevel,
-          goal: data.goal as GoalType,
-          userGoals: {
-            targetWeightLbs: data.target_weight_lbs ?? null,
-            targetBodyFatPercent: data.target_body_fat_percent ?? null,
-            targetDays: data.target_days ?? null,
-          },
-          conditionFocus: (data.condition_focus ?? []) as ConditionFocus[],
-          onGlp1: data.on_glp1,
-          symptoms: (data.symptoms ?? []) as Symptom[],
-          conditions: data.conditions ?? [],
-        })
-      }
+      const saved = await loadHealthProfile(session.user.id)
+      if (saved) setProfile(saved)
       setLoaded(true)
     }).catch((err) => {
       setLoadError(`Couldn't load your profile (${err instanceof Error ? err.message : 'unknown error'}). Nothing was changed — try reloading, or signing out and back in.`)
@@ -220,6 +195,9 @@ export default function Profile() {
         : await supabase.from('user_health_profiles').insert({ user_id: session.user.id, ...payload })
 
       if (dbError) throw new Error(`DB: ${dbError.message ?? JSON.stringify(dbError)} | uid=${session.user.id} | op=${existing ? 'UPDATE' : 'INSERT'}`)
+
+      // Other pages must not show targets worked out from the old profile.
+      dropCached(HEALTH_PROFILE_KEY, PROGRESS_KEY)
 
       // Only ever store a URL here, never the image itself.
       let savedAvatarUrl = isEmbeddedImage(avatarUrl) ? null : avatarUrl

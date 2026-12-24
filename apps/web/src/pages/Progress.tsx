@@ -8,19 +8,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { Camera, Scale, History, ChevronLeft, AlertTriangle, Pencil } from 'lucide-react'
+import { LoadingPill } from '@/components/ui/loading-pill'
 import { cn } from '@/lib/utils'
 import { supabase } from '@/lib/supabase'
-import type { Database } from '@/lib/database.types'
+import { getCached, setCached } from '@/lib/page-cache'
+import { PROGRESS_KEY, loadProgress, rowToCheckIn, type CheckIn, type ProfileStats, type ProgressData } from '@/lib/progress-store'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-interface CheckIn {
-  id: string
-  date: string
-  weight: number
-  waist: number
-  bodyFat: number | null // null = not known (N/A)
-}
 
 interface PhotoLog {
   date: string
@@ -35,18 +29,6 @@ const PHOTO_ANGLES = ['front', 'back', 'side'] as const
 type PhotoAngle = (typeof PHOTO_ANGLES)[number]
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-type CheckInDbRow = Database['public']['Tables']['progress_check_ins']['Row']
-
-function rowToCheckIn(row: CheckInDbRow): CheckIn {
-  return {
-    id: row.id,
-    date: row.date,
-    weight: Number(row.weight_lbs ?? 0),
-    waist: Number(row.waist_inches ?? 0),
-    bodyFat: row.body_fat_percent == null ? null : Number(row.body_fat_percent),
-  }
-}
 
 const fatLabel = (bodyFat: number | null) => (bodyFat == null ? 'N/A fat' : `${bodyFat}% fat`)
 
@@ -265,23 +247,14 @@ function CheckInRow({ log, onDelete }: { log: CheckIn; onDelete: () => void }) {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-// Measurements and goals from the user's health profile (set during onboarding
-// and on the Profile page). Any of these can be missing.
-interface ProfileStats {
-  heightInches: number | null
-  weight: number | null
-  waist: number | null
-  bodyFat: number | null
-  baselineWeight: number | null
-  targetWeight: number | null
-  targetBodyFat: number | null
-}
-
-const numOrNull = (v: number | null | undefined) => (v == null || Number.isNaN(Number(v)) ? null : Number(v))
+const targetText = (profile: ProfileStats | null | undefined) => (profile?.targetWeight != null ? String(profile.targetWeight) : '')
 
 export default function Progress() {
-  const [logs, setLogs] = useState<CheckIn[]>([])
-  const [profile, setProfile] = useState<ProfileStats | null>(null)
+  // Start from the last loaded data, if any, while a fresh copy loads.
+  const [cached] = useState(() => getCached<ProgressData>(PROGRESS_KEY))
+  const [userId, setUserId] = useState<string | null>(null) // set once fresh data is in
+  const [logs, setLogs] = useState<CheckIn[]>(cached?.logs ?? [])
+  const [profile, setProfile] = useState<ProfileStats | null>(cached?.profile ?? null)
   const [logsLoading, setLogsLoading] = useState(true)
   const [logsError, setLogsError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -289,42 +262,31 @@ export default function Progress() {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { if (!cancelled) setLogsLoading(false); return }
-      const [checkIns, health] = await Promise.all([
-        supabase
-          .from('progress_check_ins')
-          .select('*')
-          .eq('user_id', session.user.id)
-          .order('date', { ascending: true }),
-        supabase
-          .from('user_health_profiles')
-          .select('height_inches, weight_lbs, waist_inches, body_fat_percent, baseline_weight_lbs, target_weight_lbs, target_body_fat_percent')
-          .eq('user_id', session.user.id)
-          .maybeSingle(),
-      ])
-      if (cancelled) return
-      if (checkIns.error) setLogsError(`Couldn't load check-ins: ${checkIns.error.message}`)
-      else setLogs((checkIns.data ?? []).map(rowToCheckIn))
-      const h = health.data
-      if (h) {
-        const stats: ProfileStats = {
-          heightInches: numOrNull(h.height_inches),
-          weight: numOrNull(h.weight_lbs),
-          waist: numOrNull(h.waist_inches),
-          bodyFat: numOrNull(h.body_fat_percent),
-          baselineWeight: numOrNull(h.baseline_weight_lbs),
-          targetWeight: numOrNull(h.target_weight_lbs),
-          targetBodyFat: numOrNull(h.target_body_fat_percent),
-        }
-        setProfile(stats)
-        if (stats.targetWeight != null) setTargetWeight(String(stats.targetWeight))
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session) return
+        const fresh = await loadProgress(session.user.id)
+        if (cancelled) return
+        setLogs(fresh.logs)
+        setProfile(fresh.profile)
+        const target = targetText(fresh.profile)
+        // Leave the field alone if the user has already started typing in it.
+        setTargetWeight((current) => (current === targetText(cached?.profile) ? target : current))
+        setUserId(session.user.id)
+      } catch (err) {
+        if (!cancelled) setLogsError(`Couldn't load your progress: ${err instanceof Error ? err.message : String(err)}`)
+      } finally {
+        if (!cancelled) setLogsLoading(false)
       }
-      setLogsLoading(false)
     }
     load()
     return () => { cancelled = true }
-  }, [])
+  }, [cached])
+
+  // Keep the saved copy in step with check-ins added, edited or deleted here.
+  useEffect(() => {
+    if (userId) setCached<ProgressData>(userId, PROGRESS_KEY, { logs, profile })
+  }, [userId, logs, profile])
 
   // Local calendar date — toISOString() would give the UTC date, which is
   // already "tomorrow" in the evening for US time zones.
@@ -334,7 +296,7 @@ export default function Progress() {
   const [waist, setWaist] = useState('')
   const [bodyFat, setBodyFat] = useState('')
   const [bodyFatNA, setBodyFatNA] = useState(false)
-  const [targetWeight, setTargetWeight] = useState('')
+  const [targetWeight, setTargetWeight] = useState(targetText(cached?.profile))
   const [uploadOpen, setUploadOpen] = useState(false)
   const [staged, setStaged] = useState<Record<PhotoAngle, string | null>>({ front: null, back: null, side: null })
   const [checkInsOpen, setCheckInsOpen] = useState(false)
@@ -410,7 +372,7 @@ export default function Progress() {
   const weightDelta = lastLog && startWeight != null ? lastLog.weight - startWeight : null
   const targetBodyFat = profile?.targetBodyFat ?? null
 
-  const canSave = !saving && date <= today &&
+  const canSave = !saving && !logsLoading && date <= today &&
     parseFloat(weight) > 0 && parseFloat(waist) > 0 && (bodyFatNA || parseFloat(bodyFat) > 0)
 
   async function saveCheckIn() {
@@ -497,6 +459,7 @@ export default function Progress() {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <Topbar eyebrow="Check-In" title="Progress" />
+      {logsLoading && !cached && <LoadingPill>Loading your progress…</LoadingPill>}
 
       <main className="flex-1 overflow-y-auto p-5 lg:p-6 space-y-5">
 
@@ -584,7 +547,7 @@ export default function Progress() {
               <Badge variant="slate">Logged over time</Badge>
             </CardHeader>
             <CardContent>
-              {logsLoading ? (
+              {logsLoading && !cached ? (
                 <div className="flex items-center justify-center h-48 text-slate-400 text-sm">Loading check-ins…</div>
               ) : <ProgressChart
                 logs={logs}

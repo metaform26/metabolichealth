@@ -19,6 +19,7 @@ import Admin from '@/pages/Admin'
 import AppOverview from '@/pages/AppOverview'
 import Privacy from '@/pages/Privacy'
 import Consent from '@/pages/Consent'
+import { prefetchPages } from '@/lib/prefetch'
 import { hasPrivacyConsent } from '@/lib/privacy-consent'
 
 function ProtectedLayout() {
@@ -35,6 +36,8 @@ function ProtectedLayout() {
         navigate('/consent', { replace: true })
       } else if (!session.user.user_metadata?.onboarded) {
         navigate('/onboarding', { replace: true })
+      } else {
+        prefetchPages(session.user.id)
       }
       setChecking(false)
     })
