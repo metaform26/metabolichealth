@@ -29,3 +29,11 @@ body {
   background: #cbd5e1;
   border-radius: 999px;
 }
+
+/* Loading message that waits before appearing (see loading-pill.tsx) */
+.loading-pill {
+  animation: loading-pill-in 0.2s 0.5s both;
+}
+@keyframes loading-pill-in {
+  from { opacity: 0; }
+}

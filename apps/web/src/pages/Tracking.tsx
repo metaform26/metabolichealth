@@ -13,12 +13,15 @@ import { GlucoseEntry } from '@/components/tracking/glucose-entry'
 import { Camera, Pencil, Trash2, Dumbbell, CheckSquare, History, ChevronLeft, Search, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { supabase } from '@/lib/supabase'
-import { loadHealthProfile, dailyTargets, type DailyTargets } from '@/lib/health-profile'
+import type { UserProfile } from '@/lib/types'
+import { getCached, setCached } from '@/lib/page-cache'
+import { LoadingPill } from '@/components/ui/loading-pill'
+import { HEALTH_PROFILE_KEY, loadHealthProfile, dailyTargets, type DailyTargets } from '@/lib/health-profile'
 import { searchFoods, type FoodResult } from '@/lib/usda'
 import { searchOpenFoodFacts } from '@/lib/openfoodfacts'
 import { analyzeMealPhoto, type MealAnalysis } from '@/lib/gemini'
 import {
-  type MealLog, type HistoryEntry, type DailyGlucose, EMPTY_GLUCOSE,
+  type MealLog, type HistoryEntry, type DailyGlucose, type DailyTotals, type DayData, EMPTY_GLUCOSE, dayKey,
   localDateString, loadDay, loadHistory, saveTotals,
   insertMeal, updateMeal, deleteMeal, importBrowserData,
 } from '@/lib/tracking-store'
@@ -256,6 +259,10 @@ export default function Tracking() {
   // Everything on this page is saved to the user's account (see tracking-store).
   // `today` is fixed when the page opens, so a new day starts fresh on reload.
   const [today] = useState(() => localDateString())
+  // Start from the last loaded data, if any, while a fresh copy loads. Editing
+  // waits for the fresh copy, so old numbers are never saved over newer ones.
+  const [cached] = useState(() => getCached<DayData>(dayKey(today)))
+  const [userId, setUserId] = useState<string | null>(null) // set once fresh data is in
   const [loading, setLoading] = useState(true)
   const [dataError, setDataError] = useState('')
   const [importNotice, setImportNotice] = useState('')
@@ -263,28 +270,34 @@ export default function Tracking() {
   // The user's own daily targets, from the same plan as the Goals page. While
   // they're null no target or status is shown: another person's numbers could be
   // unsafe (kidney disease, for example, needs a much lower protein target).
-  const [targets, setTargets] = useState<DailyTargets | null>(null)
+  const [targets, setTargets] = useState<DailyTargets | null>(() => {
+    const profile = getCached<UserProfile>(HEALTH_PROFILE_KEY)
+    return profile ? dailyTargets(profile) : null
+  })
   const [targetsStatus, setTargetsStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading')
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (!session) return
       const profile = await loadHealthProfile(session.user.id)
-      if (profile) setTargets(dailyTargets(profile))
+      setTargets(profile && dailyTargets(profile))
       setTargetsStatus(profile ? 'ready' : 'missing')
     }).catch((err) => {
       console.error("Couldn't load the daily targets:", err)
+      setTargets(null)
       setTargetsStatus('failed')
     })
   }, [])
 
   // Today's totals
-  const [calorieLogged, setCalorieLogged] = useState(0)
-  const [proteinLogged, setProteinLogged] = useState(0)
-  const [stepsLogged, setStepsLogged] = useState(0)
-  const [waterLogged, setWaterLogged] = useState(0)
-  const [glucose, setGlucose] = useState<DailyGlucose>(EMPTY_GLUCOSE)
+  const [calorieLogged, setCalorieLogged] = useState(cached?.totals.calories ?? 0)
+  const [proteinLogged, setProteinLogged] = useState(cached?.totals.protein ?? 0)
+  const [stepsLogged, setStepsLogged] = useState(cached?.totals.steps ?? 0)
+  const [waterLogged, setWaterLogged] = useState(cached?.totals.water ?? 0)
+  const [glucose, setGlucose] = useState<DailyGlucose>(cached?.glucose ?? EMPTY_GLUCOSE)
   const totalsLoaded = useRef(false)
+  const savedTotals = useRef<DailyTotals | null>(null)
+  const pendingSave = useRef<(() => void) | null>(null)
 
   // History modal
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -299,7 +312,7 @@ export default function Tracking() {
   }
 
   // Meal log for today
-  const [mealLogs, setMealLogs] = useState<MealLog[]>([])
+  const [mealLogs, setMealLogs] = useState<MealLog[]>(cached?.meals ?? [])
   const [savingMeal, setSavingMeal] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [mealType, setMealType] = useState('Breakfast')
@@ -383,8 +396,11 @@ export default function Tracking() {
         if (imported > 0 && !cancelled) {
           setImportNotice(`Moved ${imported} day${imported === 1 ? '' : 's'} of tracking saved in this browser into your account.`)
         }
+        const { data: { session } } = await supabase.auth.getSession()
         const { totals, glucose, meals } = await loadDay(today)
         if (cancelled) return
+        savedTotals.current = totals
+        setUserId(session?.user.id ?? null)
         setCalorieLogged(totals.calories)
         setProteinLogged(totals.protein)
         setStepsLogged(totals.steps)
@@ -405,13 +421,32 @@ export default function Tracking() {
   // Save today's totals shortly after the sliders/inputs stop changing.
   useEffect(() => {
     if (!totalsLoaded.current) return
-    const timer = setTimeout(() => {
-      saveTotals(today, { calories: calorieLogged, protein: proteinLogged, steps: stepsLogged, water: waterLogged })
-        .then(() => setDataError(''))
+    const totals = { calories: calorieLogged, protein: proteinLogged, steps: stepsLogged, water: waterLogged }
+    pendingSave.current = null
+    if (JSON.stringify(totals) === JSON.stringify(savedTotals.current)) return
+    const save = () => {
+      pendingSave.current = null
+      saveTotals(today, totals)
+        .then(() => { savedTotals.current = totals; setDataError('') })
         .catch((err) => setDataError(`Couldn't save today's totals: ${err instanceof Error ? err.message : String(err)}`))
-    }, 600)
+    }
+    pendingSave.current = save
+    const timer = setTimeout(save, 600)
     return () => clearTimeout(timer)
   }, [today, calorieLogged, proteinLogged, stepsLogged, waterLogged])
+
+  // Leaving the page straight after a change must not lose it.
+  useEffect(() => () => pendingSave.current?.(), [])
+
+  // Keep the saved copy in step with changes made here.
+  useEffect(() => {
+    if (!userId) return
+    setCached<DayData>(userId, dayKey(today), {
+      totals: { calories: calorieLogged, protein: proteinLogged, steps: stepsLogged, water: waterLogged },
+      glucose,
+      meals: mealLogs,
+    })
+  }, [userId, today, calorieLogged, proteinLogged, stepsLogged, waterLogged, glucose, mealLogs])
 
   // History comes from the account, so it's the same on every device.
   useEffect(() => {
@@ -611,15 +646,11 @@ export default function Tracking() {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <Topbar eyebrow="Daily Log" title="Daily Tracking" />
+      {loading && !cached && <LoadingPill>Loading your tracking…</LoadingPill>}
 
       <main className="flex-1 overflow-y-auto p-5 lg:p-6 space-y-5">
 
-        {/* ── Load / save status ───────────────────────────────── */}
-        {loading && (
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500">
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading your tracking…
-          </div>
-        )}
+        {/* ── Import notice / errors ───────────────────────────── */}
         {importNotice && (
           <div className="rounded-xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm text-teal-700">{importNotice}</div>
         )}
@@ -675,10 +706,11 @@ export default function Tracking() {
                       <span className="text-slate-700">{value.toLocaleString()} {unit} <span className="text-slate-400 font-normal">/ {target?.toLocaleString() ?? '—'}</span></span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <input type="range" min={0} max={max} value={value}
+                      <input type="range" min={0} max={max} value={value} disabled={!userId} aria-label={label}
                         onChange={(e) => set(Number(e.target.value))}
                         className="w-full accent-teal-600 h-2 rounded-full" />
                       <NumberInput
+                        disabled={!userId}
                         min={0}
                         max={max}
                         value={value}

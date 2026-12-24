@@ -1,7 +1,10 @@
 import { supabase } from '@/lib/supabase'
+import { setCached } from '@/lib/page-cache'
 import { ageFromDob } from '@/lib/age'
 import { calculatePrescription } from '@/lib/metabolic-engine'
 import type { UserProfile, ActivityLevel, GoalType, Symptom, ConditionFocus } from '@/lib/types'
+
+export const HEALTH_PROFILE_KEY = 'health-profile'
 
 /** The user's saved health profile, or null if they haven't saved one yet. */
 export async function loadHealthProfile(userId: string): Promise<UserProfile | null> {
@@ -13,7 +16,7 @@ export async function loadHealthProfile(userId: string): Promise<UserProfile | n
   if (error) throw new Error(error.message)
   if (!data) return null
 
-  return {
+  const profile: UserProfile = {
     age: data.date_of_birth ? ageFromDob(data.date_of_birth) : data.age,
     dateOfBirth: data.date_of_birth ?? null,
     sex: data.sex as 'male' | 'female',
@@ -33,6 +36,8 @@ export async function loadHealthProfile(userId: string): Promise<UserProfile | n
     symptoms: (data.symptoms ?? []) as Symptom[],
     conditions: data.conditions ?? [],
   }
+  setCached(userId, HEALTH_PROFILE_KEY, profile)
+  return profile
 }
 
 export interface DailyTargets {

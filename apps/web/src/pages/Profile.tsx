@@ -5,7 +5,9 @@ import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/compone
 import { Button } from '@/components/ui/button'
 import { OnboardingPanel } from '@/components/onboarding/onboarding-panel'
 import { supabase } from '@/lib/supabase'
-import { loadHealthProfile } from '@/lib/health-profile'
+import { HEALTH_PROFILE_KEY, loadHealthProfile } from '@/lib/health-profile'
+import { dropCached } from '@/lib/page-cache'
+import { PROGRESS_KEY } from '@/lib/progress-store'
 import { dobError } from '@/lib/age'
 import { loadDisplayProfile, isEmbeddedImage } from '@/lib/display-profile'
 import { AlertCircle, CheckCircle, Camera, ChevronLeft, AlertTriangle } from 'lucide-react'
@@ -193,6 +195,9 @@ export default function Profile() {
         : await supabase.from('user_health_profiles').insert({ user_id: session.user.id, ...payload })
 
       if (dbError) throw new Error(`DB: ${dbError.message ?? JSON.stringify(dbError)} | uid=${session.user.id} | op=${existing ? 'UPDATE' : 'INSERT'}`)
+
+      // Other pages must not show targets worked out from the old profile.
+      dropCached(HEALTH_PROFILE_KEY, PROGRESS_KEY)
 
       // Only ever store a URL here, never the image itself.
       let savedAvatarUrl = isEmbeddedImage(avatarUrl) ? null : avatarUrl
