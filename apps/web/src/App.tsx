@@ -9,6 +9,7 @@ import ResetPassword from '@/pages/ResetPassword'
 import Onboarding from '@/pages/Onboarding'
 import Dashboard from '@/pages/Dashboard'
 import Profile from '@/pages/Profile'
+import Membership from '@/pages/Membership'
 import Tracking from '@/pages/Tracking'
 import Progress from '@/pages/Progress'
 import Explore from '@/pages/Explore'
@@ -99,6 +100,7 @@ export default function App() {
         <Route element={<ProtectedLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/membership" element={<Membership />} />
           <Route path="/tracking" element={<Tracking />} />
           <Route path="/progress" element={<Progress />} />
           <Route path="/explore" element={<Explore />} />

@@ -1,4 +1,4 @@
-import { Bell, Settings, LogOut, User as UserIcon } from 'lucide-react'
+import { Bell, CreditCard, Settings, LogOut, User as UserIcon } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import { Button } from '@/components/ui/button'
 import { useState, useEffect } from 'react'
@@ -89,6 +89,13 @@ export function Topbar({ title, eyebrow, actions }: TopbarProps) {
               >
                 <UserIcon className="w-3.5 h-3.5 text-slate-400" />
                 Profile
+              </button>
+              <button
+                onClick={() => { setShowMenu(false); navigate('/membership') }}
+                className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                Membership
               </button>
               <button
                 onClick={handleSignOut}
