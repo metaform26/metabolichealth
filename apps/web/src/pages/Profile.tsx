@@ -11,6 +11,7 @@ import { AlertCircle, CheckCircle, Camera, ChevronLeft, AlertTriangle } from 'lu
 import { checkTimeline, getMinBodyFat } from '@/components/onboarding/onboarding-panel'
 import type { UserProfile, ActivityLevel, GoalType, Symptom, ConditionFocus } from '@/lib/types'
 
+// Starting values for an account with no saved health profile yet.
 const fallbackProfile: UserProfile = {
   age: 35,
   dateOfBirth: null,
@@ -60,6 +61,7 @@ export default function Profile() {
   const [email, setEmail] = useState('')
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<Blob | null>(null) // picked, not uploaded yet
+  const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -68,7 +70,7 @@ export default function Profile() {
 
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (!session) return
+      if (!session) throw new Error('you are signed out')
       setEmail(session.user.email ?? '')
       const display = await loadDisplayProfile(session.user)
       setFullName(display.name)
@@ -88,11 +90,7 @@ export default function Profile() {
         .eq('user_id', session.user.id)
         .maybeSingle()
 
-      // Don't let Save overwrite the real profile with the placeholder values.
-      if (healthError) {
-        setLoadError(`Couldn't load your profile (${healthError.message}). Saving is turned off so nothing gets overwritten — try reloading, or signing out and back in.`)
-        return
-      }
+      if (healthError) throw new Error(healthError.message)
 
       if (data) {
         setProfile({
@@ -101,7 +99,7 @@ export default function Profile() {
           sex: data.sex as 'male' | 'female',
           heightInches: data.height_inches,
           weightLbs: data.weight_lbs,
-          bodyFatPercent: data.body_fat_percent ?? 28,
+          bodyFatPercent: data.body_fat_percent,
           waistInches: data.waist_inches ?? 34,
           activityLevel: data.activity_level as ActivityLevel,
           goal: data.goal as GoalType,
@@ -116,6 +114,9 @@ export default function Profile() {
           conditions: data.conditions ?? [],
         })
       }
+      setLoaded(true)
+    }).catch((err) => {
+      setLoadError(`Couldn't load your profile (${err instanceof Error ? err.message : 'unknown error'}). Nothing was changed — try reloading, or signing out and back in.`)
     })
   }, [])
 
@@ -146,7 +147,7 @@ export default function Profile() {
   }
 
   async function handleSave() {
-    if (loadError) return
+    if (!loaded) return
     setSaving(true)
     setError(null)
     setSuccess(false)
@@ -256,6 +257,26 @@ export default function Profile() {
     }
   }
 
+  // Don't show the form until the saved profile is in it: saving earlier would
+  // overwrite the real profile with the starting values.
+  if (!loaded) {
+    return (
+      <div className="flex flex-col h-full overflow-hidden">
+        <Topbar eyebrow="Account" title="Profile" />
+        <div className="flex flex-1 items-center justify-center p-6">
+          {loadError ? (
+            <div role="alert" className="flex gap-2 p-3 bg-red-50 border border-red-100 rounded-xl text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <p className="text-xs">{loadError}</p>
+            </div>
+          ) : (
+            <div role="status" aria-label="Loading your profile" className="w-8 h-8 border-2 border-teal-700 border-t-transparent rounded-full animate-spin" />
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <Topbar eyebrow="Account" title="Profile" />
@@ -324,13 +345,6 @@ export default function Profile() {
             <OnboardingPanel profile={profile} onChange={setProfile} />
           </Card>
 
-          {loadError && (
-            <div className="flex gap-2 p-3 bg-red-50 border border-red-100 rounded-xl text-red-700">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <p className="text-xs">{loadError}</p>
-            </div>
-          )}
-
           {error && (
             <div className="flex gap-2 p-3 bg-red-50 border border-red-100 rounded-xl text-red-700">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -346,7 +360,7 @@ export default function Profile() {
           )}
 
           <div className="flex justify-end pb-2">
-            <Button onClick={handleSave} loading={saving} disabled={!!loadError}>Save changes</Button>
+            <Button onClick={handleSave} loading={saving}>Save changes</Button>
           </div>
         </div>
       </main>

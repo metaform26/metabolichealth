@@ -53,12 +53,14 @@ export function getIdealBodyWeight(heightCm: number, sex: 'male' | 'female'): nu
 export function calculatePrescription(profile: UserProfile): MetabolicPrescription {
   const weightKg = profile.weightLbs * LBS_TO_KG
   const heightCm = profile.heightInches * INCHES_TO_CM
-  const leanMassLbs = profile.weightLbs * (1 - profile.bodyFatPercent / 100)
-  const leanMassKg = leanMassLbs * LBS_TO_KG
+  // Body fat is optional. Only lean mass and the body fat class depend on it.
+  const bodyFat = profile.bodyFatPercent
+  const leanMassLbs = bodyFat == null ? null : profile.weightLbs * (1 - bodyFat / 100)
+  const leanMassKg = leanMassLbs == null ? null : leanMassLbs * LBS_TO_KG
 
   const bmi = (profile.weightLbs / (profile.heightInches * profile.heightInches)) * 703
   const bmiClass = getBmiClass(bmi)
-  const bodyFatClass = getBodyFatClass(profile.bodyFatPercent, profile.sex)
+  const bodyFatClass = bodyFat == null ? null : getBodyFatClass(bodyFat, profile.sex)
   const obesityClass = getObesityClass(bmi)
 
   const idealKg = getIdealBodyWeight(heightCm, profile.sex)
@@ -95,7 +97,6 @@ export function calculatePrescription(profile: UserProfile): MetabolicPrescripti
     targetCalories,
     proteinGrams,
     bmi,
-    leanMassKg,
   })
 
   return {
@@ -106,8 +107,8 @@ export function calculatePrescription(profile: UserProfile): MetabolicPrescripti
     carbGrams,
     fatGrams,
     proteinPerKg,
-    leanMassLbs: Math.round(leanMassLbs * 10) / 10,
-    leanMassKg: Math.round(leanMassKg * 10) / 10,
+    leanMassLbs: leanMassLbs == null ? null : Math.round(leanMassLbs * 10) / 10,
+    leanMassKg: leanMassKg == null ? null : Math.round(leanMassKg * 10) / 10,
     weightKg: Math.round(weightKg * 10) / 10,
     adjustedBodyWeightKg,
     bmi: Math.round(bmi * 10) / 10,
@@ -316,7 +317,7 @@ function getObesityClass(bmi: number): string {
 
 function generateAlerts(
   profile: UserProfile,
-  calc: { targetCalories: number; proteinGrams: number; bmi: number; leanMassKg: number }
+  calc: { targetCalories: number; proteinGrams: number; bmi: number }
 ): Alert[] {
   const alerts: Alert[] = []
 

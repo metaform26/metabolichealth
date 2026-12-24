@@ -2,6 +2,8 @@
 
 import { X, AlertTriangle } from 'lucide-react'
 import { NumberInput } from '@/components/ui/number-input'
+import { OptionalNumberInput } from '@/components/ui/optional-number-input'
+import { BodyFatField } from '@/components/onboarding/body-fat-field'
 import { DobInput } from '@/components/ui/dob-input'
 import { Select } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
@@ -19,13 +21,14 @@ export interface SafetyCheck {
   info: string
 }
 
-export function checkTimeline(currentLbs: number, targetLbs: number, currentBf: number, targetBf: number, days: number, goal: GoalType): SafetyCheck {
+export function checkTimeline(currentLbs: number, targetLbs: number, currentBf: number | null, targetBf: number | null, days: number, goal: GoalType): SafetyCheck {
   const isLosing = targetLbs < currentLbs
   const isGaining = targetLbs > currentLbs
-  const bfDrop = currentBf - targetBf
+  const bfDrop = currentBf != null && targetBf != null ? currentBf - targetBf : 0
 
   // Recomposition: weight stable, BF decreases
   if (goal === 'recomposition' && !isLosing && !isGaining) {
+    if (currentBf == null && targetBf != null) return { safe: true, minDays: 0, maxDays: 365, warning: null, info: 'Your current body fat is N/A, so this timeline can’t be checked. Add it above to see a safe pace.' }
     if (bfDrop <= 0) return { safe: true, minDays: 0, maxDays: 365, warning: null, info: 'Body recomposition — weight stays stable while body fat decreases' }
     const minWeeks = Math.ceil(bfDrop / 0.5)
     const minDays = minWeeks * 7
@@ -209,13 +212,10 @@ export function OnboardingPanel({ profile, onChange, onClose }: OnboardingPanelP
             value={profile.weightLbs}
             onValueChange={(v) => update('weightLbs', v)}
           />
-          <NumberInput
-            label="Body Fat"
-            min={5}
-            max={70}
+          <BodyFatField
             suffix="%"
             value={profile.bodyFatPercent}
-            onValueChange={(v) => update('bodyFatPercent', v)}
+            onChange={(v) => update('bodyFatPercent', v)}
           />
           <NumberInput
             label="Waist"
@@ -249,7 +249,7 @@ export function OnboardingPanel({ profile, onChange, onClose }: OnboardingPanelP
       <section className="space-y-3">
         <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Your Targets</p>
         <p className="text-xs text-slate-500">
-          Current: {profile.weightLbs} lb · {profile.bodyFatPercent}% body fat.
+          Current: {profile.weightLbs} lb · {profile.bodyFatPercent == null ? 'body fat N/A' : `${profile.bodyFatPercent}% body fat`}.
           Healthy BF range: {getHealthyRange(profile.sex)} · Athletic: {getAthleticRange(profile.sex)}
         </p>
         <div className="grid grid-cols-3 gap-3">
@@ -261,16 +261,15 @@ export function OnboardingPanel({ profile, onChange, onClose }: OnboardingPanelP
             value={profile.userGoals.targetWeightLbs ?? profile.weightLbs}
             onValueChange={(v) => update('userGoals', { ...profile.userGoals, targetWeightLbs: v })}
           />
-          <NumberInput
+          <OptionalNumberInput
             label="Target Body Fat"
             suffix="%"
             min={getMinBodyFat(profile.sex)}
             max={60}
             value={profile.userGoals.targetBodyFatPercent ?? profile.bodyFatPercent}
-            onValueChange={(v) => {
-              const min = getMinBodyFat(profile.sex)
-              update('userGoals', { ...profile.userGoals, targetBodyFatPercent: Math.max(v, min) })
-            }}
+            placeholder="Optional"
+            // A target below the safe minimum shows the warning below and can't be saved.
+            onValueChange={(v) => update('userGoals', { ...profile.userGoals, targetBodyFatPercent: v })}
           />
           <NumberInput
             label="Duration"
@@ -301,7 +300,7 @@ export function OnboardingPanel({ profile, onChange, onClose }: OnboardingPanelP
               <div className="rounded-xl border border-teal-100 bg-teal-50 px-3 py-2.5 text-xs text-teal-700 font-medium">
                 {days} days ({Math.round(days / 7)} weeks · {Math.round(days / 30.44)} months)
                 {tw !== profile.weightLbs && <> · {Math.abs(profile.weightLbs - tw).toFixed(1)} lb {tw < profile.weightLbs ? 'to lose' : 'to gain'}</>}
-                {tbf !== profile.bodyFatPercent && <> · {Math.abs(profile.bodyFatPercent - tbf).toFixed(1)}% BF change</>}
+                {tbf != null && profile.bodyFatPercent != null && tbf !== profile.bodyFatPercent && <> · {Math.abs(profile.bodyFatPercent - tbf).toFixed(1)}% BF change</>}
               </div>
               {check.warning && (
                 <div className="flex gap-2 p-2.5 bg-red-50 border border-red-200 rounded-xl text-red-700">
