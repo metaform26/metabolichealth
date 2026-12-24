@@ -48,6 +48,7 @@ export function PrivacyPolicyContent() {
 
       <Section title="5. Third-party service providers">
         <p>We use Supabase for database services, authentication and account storage; Vercel for hosting and server functions; OpenAI for requested AI meal analysis; USDA FoodData Central and Open Food Facts for food searches and nutritional information; and Google for optional account authentication.</p>
+        <p>Educational videos are hosted by YouTube, a Google service. When you play a video, YouTube receives technical information such as your IP address and the video viewed, under Google’s own privacy policy.</p>
         <p>We seek to limit information shared to what is reasonably necessary for designated functions and apply appropriate contractual and security safeguards as required by law. External websites independently accessed by users are subject to their own policies and terms.</p>
       </Section>
 

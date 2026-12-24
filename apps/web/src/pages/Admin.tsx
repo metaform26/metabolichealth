@@ -2,14 +2,13 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useIsAdmin } from '@/lib/use-is-admin'
-import { Trash2, Plus, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { Topbar } from '@/components/layout/topbar'
 import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { StatCard } from '@/components/ui/stat-card'
+import { VideoLibrary } from '@/components/admin/video-library'
 import { supabase } from '@/lib/supabase'
-
-interface AdminVideo { title: string; category: string; description: string }
 
 // ─── Admin access panel ───────────────────────────────────────────────────────
 // Lists the accounts the database treats as admins (profiles.role = 'admin').
@@ -90,15 +89,6 @@ export default function Admin() {
     if (isAdmin === false) navigate('/dashboard', { replace: true })
   }, [isAdmin, navigate])
 
-  const [videos, setVideos] = useState<AdminVideo[]>([])
-  const [newVideo, setNewVideo] = useState({ title: '', category: '', description: '' })
-
-  function addVideo() {
-    if (!newVideo.title) return
-    setVideos((prev) => [{ ...newVideo, title: newVideo.title || 'New Video', category: newVideo.category || 'Education', description: newVideo.description || 'Patient education content.' }, ...prev])
-    setNewVideo({ title: '', category: '', description: '' })
-  }
-
   if (isAdmin !== true) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -162,63 +152,7 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        {/* Content management */}
-        <div className="grid gap-5">
-          <Card>
-            <CardHeader>
-              <div>
-                <CardEyebrow>Content library</CardEyebrow>
-                <CardTitle>Add Video</CardTitle>
-              </div>
-              <Badge variant="slate">{videos.length} videos</Badge>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2 mb-4">
-                <input
-                  type="text"
-                  placeholder="Video title"
-                  value={newVideo.title}
-                  onChange={(e) => setNewVideo((v) => ({ ...v, title: e.target.value }))}
-                  className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                />
-                <input
-                  type="text"
-                  placeholder="Category"
-                  value={newVideo.category}
-                  onChange={(e) => setNewVideo((v) => ({ ...v, category: e.target.value }))}
-                  className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                />
-                <textarea
-                  placeholder="Description"
-                  value={newVideo.description}
-                  onChange={(e) => setNewVideo((v) => ({ ...v, description: e.target.value }))}
-                  rows={2}
-                  className="w-full text-xs border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
-                />
-                <button
-                  onClick={addVideo}
-                  className="w-full bg-teal-700 text-white text-xs font-semibold py-2 rounded-lg hover:bg-teal-800 transition-colors flex items-center justify-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add Video
-                </button>
-              </div>
-              <div className="space-y-2 max-h-40 overflow-y-auto">
-                {videos.map((v, i) => (
-                  <div key={i} className="flex items-start gap-2 p-2 rounded-lg bg-slate-50 border border-slate-100">
-                    <div className="w-6 h-6 rounded bg-teal-100 flex items-center justify-center text-teal-700 text-xs font-bold shrink-0">▶</div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 truncate">{v.title}</p>
-                      <p className="text-xs text-slate-400">{v.category}</p>
-                    </div>
-                    <button onClick={() => setVideos((prev) => prev.filter((_, j) => j !== i))} className="shrink-0 text-slate-300 hover:text-red-400 transition-colors">
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <VideoLibrary />
 
         {/* Admin Access Management */}
         <AdminAccessPanel />

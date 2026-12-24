@@ -1,10 +1,12 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Topbar } from '@/components/layout/topbar'
 import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { VideoCard } from '@/components/explore/video-card'
 import { cn } from '@/lib/utils'
+import { VIDEO_CATEGORIES, listVideos, type EducationVideo } from '@/lib/videos'
 import {
   MessageSquare, ShoppingBag, Users, CheckCircle,
   ChevronRight, Star, Send, Trash2, Globe, Rss,
@@ -20,12 +22,6 @@ const COACHES = [
     email: 'mandal.kash@gmail.com',
     color: 'bg-teal-600',
   },
-]
-
-// No videos yet; these are the topics they will be grouped under.
-const VIDEO_CATEGORIES = [
-  'All', 'Diabetes education', 'Prediabetes', 'PCOS', 'Thyroid', 'Fatty liver',
-  'GLP-1 support', 'Weight loss', 'Diet guidance', 'Exercise',
 ]
 
 const SHOP_ITEMS = [
@@ -81,6 +77,14 @@ export default function Explore() {
   const [subscription, setSubscription] = useState<'basic' | 'plus'>('basic')
   const [billing, setBilling] = useState<'monthly' | 'yearly'>('monthly')
   const [videoCategory, setVideoCategory] = useState('All')
+  const [videos, setVideos] = useState<EducationVideo[] | null>(null)
+  const [videosFailed, setVideosFailed] = useState(false)
+  const shownVideos = (videos ?? []).filter((v) => videoCategory === 'All' || v.category === videoCategory)
+
+  useEffect(() => {
+    listVideos().then(setVideos, () => setVideosFailed(true))
+  }, [])
+
   const [cart, setCart] = useState<CartItem[]>([])
   const [message, setMessage] = useState('')
   const [messageTo, setMessageTo] = useState('Wellness coaches')
@@ -309,12 +313,12 @@ export default function Explore() {
               <CardEyebrow>Video library</CardEyebrow>
               <CardTitle>Education by Topic</CardTitle>
             </div>
-            <Badge variant="slate">0 videos</Badge>
+            {videos && <Badge variant="slate">{videos.length} video{videos.length === 1 ? '' : 's'}</Badge>}
           </CardHeader>
           <CardContent>
             {/* Category filters */}
             <div className="flex flex-wrap gap-2 mb-4">
-              {VIDEO_CATEGORIES.map((cat) => (
+              {['All', ...VIDEO_CATEGORIES].map((cat) => (
                 <button key={cat} onClick={() => setVideoCategory(cat)}
                   className={cn(
                     'px-3 py-1.5 rounded-full text-xs font-semibold border transition-all',
@@ -327,9 +331,19 @@ export default function Explore() {
               ))}
             </div>
 
-            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-sm text-slate-400">
-              {videoCategory === 'All' ? 'No videos yet.' : `No ${videoCategory} videos yet.`}
-            </p>
+            {shownVideos.length > 0 ? (
+              <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {shownVideos.map((v) => <VideoCard key={v.id} video={v} />)}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-sm text-slate-400">
+                {videosFailed
+                  ? 'Videos couldn’t be loaded. Please try again later.'
+                  : !videos
+                    ? 'Loading videos…'
+                    : videoCategory === 'All' ? 'No videos yet.' : `No ${videoCategory} videos yet.`}
+              </p>
+            )}
           </CardContent>
         </Card>
 
