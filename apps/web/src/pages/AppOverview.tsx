@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Topbar } from '@/components/layout/topbar'
 import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/components/ui/card'
+import { QuickGuide } from '@/components/overview/quick-guide'
 import { Badge } from '@/components/ui/badge'
 
 export default function AppOverview() {
@@ -10,34 +11,7 @@ export default function AppOverview() {
 
       <main className="flex-1 min-w-0 p-5 lg:p-6 overflow-y-auto space-y-6">
 
-        {/* How to use this app */}
-        <Card>
-          <CardHeader>
-            <div>
-              <CardEyebrow>How to use this app</CardEyebrow>
-              <CardTitle>Quick Guide</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {[
-                { icon: '🎯', title: 'Goals', desc: 'Review your calorie target, protein target, body metrics, and wellness alerts.' },
-                { icon: '📋', title: 'Daily Tracking', desc: 'Log meals with photo estimates, track hydration, steps, and complete your workout.' },
-                { icon: '📈', title: 'Progress Check-In', desc: 'Weekly check-in for weight, waist, body fat, and BMI trend comparison.' },
-                { icon: '📱', title: 'Devices', desc: 'Connect smart scales, wearables, Fitbit, Apple Health, and CGM sources here.' },
-                { icon: '🌟', title: 'Explore', desc: 'Browse coaches, education videos, subscriptions, and shopping resources.' },
-              ].map(({ icon, title, desc }) => (
-                <div key={title} className="flex gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-xl shrink-0 mt-0.5">{icon}</span>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{title}</p>
-                    <p className="text-xs text-slate-500 leading-relaxed">{desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <QuickGuide />
 
         {/* Privacy & Permissions */}
         <Card>
