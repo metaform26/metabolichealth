@@ -4,6 +4,7 @@ import { Topbar } from '@/components/layout/topbar'
 import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { FullscriptStore } from '@/components/explore/fullscript-store'
 import { VideoCard } from '@/components/explore/video-card'
 import { cn } from '@/lib/utils'
 import { VIDEO_CATEGORIES, listVideos, type EducationVideo } from '@/lib/videos'
@@ -225,6 +226,8 @@ export default function Explore() {
             )}
           </CardContent>
         </Card>
+
+        <FullscriptStore />
 
         {/* ── Social links ──────────────────────────────────── */}
         <div className="flex items-center gap-3 pb-2">
