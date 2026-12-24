@@ -1,5 +1,6 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { Topbar } from '@/components/layout/topbar'
 import { Card, CardHeader, CardTitle, CardEyebrow, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +12,8 @@ import { Modal } from '@/components/ui/modal'
 import { GlucoseEntry } from '@/components/tracking/glucose-entry'
 import { Camera, Pencil, Trash2, Dumbbell, CheckSquare, History, ChevronLeft, Search, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { supabase } from '@/lib/supabase'
+import { loadHealthProfile, dailyTargets, type DailyTargets } from '@/lib/health-profile'
 import { searchFoods, type FoodResult } from '@/lib/usda'
 import { searchOpenFoodFacts } from '@/lib/openfoodfacts'
 import { analyzeMealPhoto, type MealAnalysis } from '@/lib/gemini'
@@ -167,9 +170,9 @@ function formatHistoryDate(dateStr: string): string {
 function AdherenceRing({
   label, value, target, unit, status, color,
 }: {
-  label: string; value: number; target: number; unit: string; status?: string; color: string;
+  label: string; value: number; target: number | null; unit: string; status?: string | null; color: string;
 }) {
-  const pct = Math.min(100, Math.round((value / Math.max(1, target)) * 100))
+  const pct = target == null ? 0 : Math.min(100, Math.round((value / Math.max(1, target)) * 100))
   const stroke = 2 * Math.PI * 38
   const dash = (pct / 100) * stroke
 
@@ -183,11 +186,11 @@ function AdherenceRing({
             style={{ transition: 'stroke-dasharray 0.5s ease' }} />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-sm font-bold text-slate-800">{pct}%</span>
+          <span className="text-sm font-bold text-slate-800">{target == null ? '—' : `${pct}%`}</span>
         </div>
       </div>
       <p className="text-xs font-semibold text-slate-600">{label}</p>
-      <p className="text-[11px] text-slate-400 font-medium">{value} / {target} {unit}</p>
+      <p className="text-[11px] text-slate-400 font-medium">{value} / {target ?? '—'} {unit}</p>
       {status && <p className="text-[10px] font-bold" style={{ color }}>{status}</p>}
     </div>
   )
@@ -249,8 +252,6 @@ function glucoseSummary({ fasting, postMeal }: DailyGlucose): { value: string; l
 
 // ─── Page ──────────────────────────────────────────────────────────────────────
 
-const TARGETS = { calories: 1498, protein: 149, steps: 8000, waterOz: 80 }
-
 export default function Tracking() {
   // Everything on this page is saved to the user's account (see tracking-store).
   // `today` is fixed when the page opens, so a new day starts fresh on reload.
@@ -258,6 +259,24 @@ export default function Tracking() {
   const [loading, setLoading] = useState(true)
   const [dataError, setDataError] = useState('')
   const [importNotice, setImportNotice] = useState('')
+
+  // The user's own daily targets, from the same plan as the Goals page. While
+  // they're null no target or status is shown: another person's numbers could be
+  // unsafe (kidney disease, for example, needs a much lower protein target).
+  const [targets, setTargets] = useState<DailyTargets | null>(null)
+  const [targetsStatus, setTargetsStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading')
+
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) return
+      const profile = await loadHealthProfile(session.user.id)
+      if (profile) setTargets(dailyTargets(profile))
+      setTargetsStatus(profile ? 'ready' : 'missing')
+    }).catch((err) => {
+      console.error("Couldn't load the daily targets:", err)
+      setTargetsStatus('failed')
+    })
+  }, [])
 
   // Today's totals
   const [calorieLogged, setCalorieLogged] = useState(0)
@@ -429,8 +448,8 @@ export default function Tracking() {
   const totalProtein = mealLogs.reduce((s, l) => s + l.protein, 0)
 
   // Sync sliders when meals are logged
-  const effectiveCals = mealLogs.length > 0 ? Math.min(3200, totalCals) : calorieLogged
-  const effectiveProtein = mealLogs.length > 0 ? Math.min(240, totalProtein) : proteinLogged
+  const effectiveCals = mealLogs.length > 0 ? totalCals : calorieLogged
+  const effectiveProtein = mealLogs.length > 0 ? totalProtein : proteinLogged
 
   async function analyzePhoto(dataUrl: string) {
     setAnalyzing(true)
@@ -562,10 +581,14 @@ export default function Tracking() {
     }
   }
 
-  const calStatus = effectiveCals / TARGETS.calories > 1.1 ? `Over by ${effectiveCals - TARGETS.calories} kcal` : effectiveCals / TARGETS.calories < 0.8 ? 'Under target' : 'In range'
-  const protStatus = effectiveProtein / TARGETS.protein < 0.8 ? 'Low protein' : effectiveProtein / TARGETS.protein > 1.2 ? 'Protein surplus' : 'On target'
-  const calColor = effectiveCals / TARGETS.calories > 1.1 ? '#e11d48' : effectiveCals / TARGETS.calories < 0.8 ? '#d97706' : '#0d9488'
-  const protColor = effectiveProtein / TARGETS.protein < 0.8 ? '#d97706' : '#0d9488'
+  const calRatio = targets && effectiveCals / targets.calories
+  const protRatio = targets && effectiveProtein / targets.protein
+  const calStatus = !targets || calRatio == null ? null
+    : calRatio > 1.1 ? `Over by ${effectiveCals - targets.calories} kcal` : calRatio < 0.8 ? 'Under target' : 'In range'
+  const protStatus = protRatio == null ? null
+    : protRatio < 0.8 ? 'Low protein' : protRatio > 1.2 ? 'Protein surplus' : 'On target'
+  const calColor = calRatio == null ? '#0d9488' : calRatio > 1.1 ? '#e11d48' : calRatio < 0.8 ? '#d97706' : '#0d9488'
+  const protColor = protStatus == null || protStatus === 'On target' ? '#0d9488' : '#d97706'
 
   const workoutItems = WORKOUT_PLANS[goal] ?? WORKOUT_PLANS.moderateLoss
   const todayGlucose = glucoseSummary(glucose)
@@ -638,15 +661,18 @@ export default function Tracking() {
             <CardContent>
               <div className="space-y-4">
                 {[
-                  { label: 'Calories logged', value: calorieLogged, set: setCalorieLogged, max: 3200, unit: 'kcal', target: TARGETS.calories },
-                  { label: 'Protein logged',  value: proteinLogged, set: setProteinLogged, max: 240,  unit: 'g',    target: TARGETS.protein },
-                  { label: 'Steps',           value: stepsLogged,   set: setStepsLogged,   max: 16000,unit: 'steps',target: TARGETS.steps },
-                  { label: 'Water',           value: waterLogged,   set: setWaterLogged,   max: 160,  unit: 'oz',   target: TARGETS.waterOz },
-                ].map(({ label, value, set, max, unit, target }) => (
+                  { label: 'Calories logged', value: calorieLogged, set: setCalorieLogged, max: 3200, unit: 'kcal', target: targets?.calories },
+                  { label: 'Protein logged',  value: proteinLogged, set: setProteinLogged, max: 240,  unit: 'g',    target: targets?.protein },
+                  { label: 'Steps',           value: stepsLogged,   set: setStepsLogged,   max: 16000,unit: 'steps',target: targets?.steps },
+                  { label: 'Water',           value: waterLogged,   set: setWaterLogged,   max: 160,  unit: 'oz',   target: targets?.waterOz },
+                ].map(({ target, max: usualMax, ...rest }) => ({
+                  // Leave room to log past a high target.
+                  ...rest, target, max: Math.max(usualMax, Math.ceil((target ?? 0) * 1.25 / 10) * 10),
+                })).map(({ label, value, set, max, unit, target }) => (
                   <div key={label}>
                     <div className="flex justify-between text-xs font-semibold text-slate-500 mb-1.5">
                       <span>{label}</span>
-                      <span className="text-slate-700">{value.toLocaleString()} {unit} <span className="text-slate-400 font-normal">/ {target.toLocaleString()}</span></span>
+                      <span className="text-slate-700">{value.toLocaleString()} {unit} <span className="text-slate-400 font-normal">/ {target?.toLocaleString() ?? '—'}</span></span>
                     </div>
                     <div className="flex items-center gap-3">
                       <input type="range" min={0} max={max} value={value}
@@ -671,17 +697,31 @@ export default function Tracking() {
           <Card>
             <CardHeader>
               <CardTitle>Adherence</CardTitle>
-              <Badge variant={calStatus === 'In range' ? 'green' : 'amber'}>
-                {calStatus === 'In range' ? 'On track' : calStatus}
-              </Badge>
+              {calStatus && (
+                <Badge variant={calStatus === 'In range' ? 'green' : 'amber'}>
+                  {calStatus === 'In range' ? 'On track' : calStatus}
+                </Badge>
+              )}
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-4 gap-2">
-                <AdherenceRing label="Calories" value={effectiveCals}  target={TARGETS.calories} unit="kcal" status={calStatus}  color={calColor} />
-                <AdherenceRing label="Protein"  value={effectiveProtein} target={TARGETS.protein} unit="g"  status={protStatus} color={protColor} />
-                <AdherenceRing label="Steps"    value={stepsLogged}   target={TARGETS.steps}    unit="steps" color="#7c3aed" />
-                <AdherenceRing label="Hydration"value={waterLogged}   target={TARGETS.waterOz}  unit="oz"    color="#0ea5e9" />
+                <AdherenceRing label="Calories" value={effectiveCals}  target={targets?.calories ?? null} unit="kcal" status={calStatus}  color={calColor} />
+                <AdherenceRing label="Protein"  value={effectiveProtein} target={targets?.protein ?? null} unit="g"  status={protStatus} color={protColor} />
+                <AdherenceRing label="Steps"    value={stepsLogged}   target={targets?.steps ?? null} unit="steps" color="#7c3aed" />
+                <AdherenceRing label="Hydration"value={waterLogged}   target={targets?.waterOz ?? null} unit="oz"    color="#0ea5e9" />
               </div>
+              {targetsStatus === 'missing' && (
+                <p className="mt-4 text-sm text-slate-500">
+                  Add your details on the{' '}
+                  <Link to="/profile" className="font-semibold text-teal-700 hover:underline">Profile page</Link>{' '}
+                  to see your daily targets.
+                </p>
+              )}
+              {targetsStatus === 'failed' && (
+                <p role="alert" className="mt-4 text-sm text-red-700">
+                  Your daily targets couldn’t be loaded. You can still log your day. Refresh the page to try again.
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -949,15 +989,15 @@ export default function Tracking() {
             <p className="text-sm font-bold text-slate-800 mb-3">{formatHistoryDate(selectedHistoryEntry.date)}</p>
             <div className="space-y-2">
               {[
-                { label: 'Calories logged', value: selectedHistoryEntry.totals.calories, unit: 'kcal', target: TARGETS.calories },
-                { label: 'Protein logged',  value: selectedHistoryEntry.totals.protein,  unit: 'g',    target: TARGETS.protein },
-                { label: 'Steps',           value: selectedHistoryEntry.totals.steps,    unit: 'steps', target: TARGETS.steps },
-                { label: 'Water',           value: selectedHistoryEntry.totals.water,    unit: 'oz',    target: TARGETS.waterOz },
+                { label: 'Calories logged', value: selectedHistoryEntry.totals.calories, unit: 'kcal', target: targets?.calories },
+                { label: 'Protein logged',  value: selectedHistoryEntry.totals.protein,  unit: 'g',    target: targets?.protein },
+                { label: 'Steps',           value: selectedHistoryEntry.totals.steps,    unit: 'steps', target: targets?.steps },
+                { label: 'Water',           value: selectedHistoryEntry.totals.water,    unit: 'oz',    target: targets?.waterOz },
               ].map(({ label, value, unit, target }) => (
                 <div key={label} className="flex items-center justify-between px-4 py-3 rounded-xl bg-slate-50 border border-slate-100">
                   <span className="text-sm font-semibold text-slate-600">{label}</span>
                   <span className="text-sm font-bold text-slate-800">
-                    {value.toLocaleString()} {unit} <span className="text-slate-400 font-normal text-xs">/ {target.toLocaleString()}</span>
+                    {value.toLocaleString()} {unit} <span className="text-slate-400 font-normal text-xs">/ {target?.toLocaleString() ?? '—'}</span>
                   </span>
                 </div>
               ))}
@@ -971,6 +1011,8 @@ export default function Tracking() {
                 </div>
               ))}
             </div>
+
+            {targets && <p className="mt-2 text-xs text-slate-500">Compared with your current targets.</p>}
 
             <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mt-5 mb-2">Meals logged</p>
             {selectedHistoryEntry.meals.length === 0 ? (
