@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase'
 // never asked.
 
 // Bump when the policy (src/pages/Privacy.tsx) changes meaningfully.
-export const PRIVACY_POLICY_VERSION = '2026-12-06'
+export const PRIVACY_POLICY_VERSION = '2026-12-23'
 
 export async function hasPrivacyConsent(userId: string): Promise<boolean> {
   const { data, error } = await supabase

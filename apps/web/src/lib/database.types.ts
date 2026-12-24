@@ -149,6 +149,19 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['messages']['Insert']>
         Relationships: []
       }
+      education_videos: {
+        Row: {
+          id: string
+          youtube_id: string
+          title: string
+          category: string
+          description: string
+          created_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['education_videos']['Row'], 'id' | 'created_at'>
+        Update: Partial<Database['public']['Tables']['education_videos']['Insert']>
+        Relationships: []
+      }
       privacy_consents: {
         Row: {
           user_id: string

@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase'
 import type { Database } from '@/lib/database.types'
 
 // Daily Tracking data, stored in the signed-in user's account:
-//   - daily totals  → daily_tracking (one row per user per local date)
+//   - daily totals and glucose → daily_tracking (one row per user per local date)
 //   - meals         → meal_logs (grouped into days by their local logged_at date)
 // Meal photos are not in the database yet; they stay in this browser,
 // keyed by meal id (see getMealPhoto / setMealPhoto).
@@ -28,13 +28,21 @@ export interface DailyTotals {
   water: number // fluid ounces
 }
 
+// Typed in by the user, in mg/dL. null = not entered.
+export interface DailyGlucose {
+  fasting: number | null
+  postMeal: number | null
+}
+
 export interface HistoryEntry {
   date: string // YYYY-MM-DD (local)
   totals: DailyTotals
+  glucose: DailyGlucose
   meals: MealLog[]
 }
 
 export const EMPTY_DAILY_TOTALS: DailyTotals = { calories: 0, protein: 0, steps: 0, water: 0 }
+export const EMPTY_GLUCOSE: DailyGlucose = { fasting: null, postMeal: null }
 
 type MealRow = Database['public']['Tables']['meal_logs']['Row']
 type DailyRow = Database['public']['Tables']['daily_tracking']['Row']
@@ -106,6 +114,10 @@ function rowToTotals(r: DailyRow | null | undefined): DailyTotals {
   }
 }
 
+function rowToGlucose(r: DailyRow | null | undefined): DailyGlucose {
+  return { fasting: num(r?.glucose_fasting), postMeal: num(r?.glucose_post_meal) }
+}
+
 function totalsToColumns(t: DailyTotals) {
   return {
     calories: t.calories,
@@ -137,7 +149,7 @@ async function requireUserId(): Promise<string> {
 
 // ─── Reads ────────────────────────────────────────────────────────────────────
 
-export async function loadDay(date: string): Promise<{ totals: DailyTotals; meals: MealLog[] }> {
+export async function loadDay(date: string): Promise<{ totals: DailyTotals; glucose: DailyGlucose; meals: MealLog[] }> {
   const userId = await requireUserId()
   const [start, end] = localDayRange(date)
   const [daily, meals] = await Promise.all([
@@ -147,7 +159,7 @@ export async function loadDay(date: string): Promise<{ totals: DailyTotals; meal
   ])
   if (daily.error) throw new Error(daily.error.message)
   if (meals.error) throw new Error(meals.error.message)
-  return { totals: rowToTotals(daily.data), meals: (meals.data ?? []).map(rowToMeal) }
+  return { totals: rowToTotals(daily.data), glucose: rowToGlucose(daily.data), meals: (meals.data ?? []).map(rowToMeal) }
 }
 
 // Every saved day, most recent first. Days come from either table, so a day
@@ -163,10 +175,14 @@ export async function loadHistory(): Promise<HistoryEntry[]> {
 
   const byDate = new Map<string, HistoryEntry>()
   const entry = (date: string) => {
-    if (!byDate.has(date)) byDate.set(date, { date, totals: EMPTY_DAILY_TOTALS, meals: [] })
+    if (!byDate.has(date)) byDate.set(date, { date, totals: EMPTY_DAILY_TOTALS, glucose: EMPTY_GLUCOSE, meals: [] })
     return byDate.get(date)!
   }
-  for (const r of daily.data ?? []) entry(r.date).totals = rowToTotals(r)
+  for (const r of daily.data ?? []) {
+    const e = entry(r.date)
+    e.totals = rowToTotals(r)
+    e.glucose = rowToGlucose(r)
+  }
   for (const r of meals.data ?? []) entry(localDateString(new Date(r.logged_at))).meals.push(rowToMeal(r))
   return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date))
 }
@@ -178,6 +194,20 @@ export async function saveTotals(date: string, totals: DailyTotals): Promise<voi
   const { error } = await supabase
     .from('daily_tracking')
     .upsert({ user_id: userId, date, ...totalsToColumns(totals) }, { onConflict: 'user_id,date' })
+  if (error) throw new Error(error.message)
+}
+
+// Saves only the readings passed in, so the day's other values are untouched.
+export async function saveGlucose(date: string, changes: Partial<DailyGlucose>): Promise<void> {
+  const userId = await requireUserId()
+  const { error } = await supabase
+    .from('daily_tracking')
+    .upsert({
+      user_id: userId,
+      date,
+      ...(changes.fasting !== undefined && { glucose_fasting: changes.fasting }),
+      ...(changes.postMeal !== undefined && { glucose_post_meal: changes.postMeal }),
+    }, { onConflict: 'user_id,date' })
   if (error) throw new Error(error.message)
 }
 

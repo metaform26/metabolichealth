@@ -21,7 +21,7 @@ export default function AppOverview() {
           <CardContent>
             <div className="grid gap-2 sm:grid-cols-2">
               {[
-                { icon: '🎯', title: 'Goals', desc: 'Review your calorie prescription, protein target, body metrics, and clinical alerts.' },
+                { icon: '🎯', title: 'Goals', desc: 'Review your calorie target, protein target, body metrics, and wellness alerts.' },
                 { icon: '📋', title: 'Daily Tracking', desc: 'Log meals with photo estimates, track hydration, steps, and complete your workout.' },
                 { icon: '📈', title: 'Progress Check-In', desc: 'Weekly check-in for weight, waist, body fat, and BMI trend comparison.' },
                 { icon: '📱', title: 'Devices', desc: 'Connect smart scales, wearables, Fitbit, Apple Health, and CGM sources here.' },
@@ -52,7 +52,7 @@ export default function AppOverview() {
             <div className="space-y-3">
               {[
                 { label: 'Encrypted', desc: 'Data is sent over secure HTTPS connections and stored with providers that encrypt it at rest.' },
-                { label: 'Only you and your care team', desc: 'Other users can’t see your records. Authorized clinicians at Mandal Medical Care PLLC can view them to support your care.' },
+                { label: 'Private to you', desc: 'Other users can’t see your records. Only authorized staff with a legitimate need can access them.' },
                 { label: 'No selling or advertising', desc: 'Your health data is never sold or shared with advertisers or data brokers.' },
                 { label: 'Copy or delete on request', desc: 'Email admin.metaform@gmail.com to get a copy of your data or have it deleted.' },
               ].map(({ label, desc }) => (

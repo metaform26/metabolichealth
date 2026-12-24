@@ -8,13 +8,14 @@ import { Select } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { NumberInput } from '@/components/ui/number-input'
 import { Modal } from '@/components/ui/modal'
+import { GlucoseEntry } from '@/components/tracking/glucose-entry'
 import { Camera, Pencil, Trash2, Dumbbell, CheckSquare, History, ChevronLeft, Search, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { searchFoods, type FoodResult } from '@/lib/usda'
 import { searchOpenFoodFacts } from '@/lib/openfoodfacts'
 import { analyzeMealPhoto, type MealAnalysis } from '@/lib/gemini'
 import {
-  type MealLog, type HistoryEntry,
+  type MealLog, type HistoryEntry, type DailyGlucose, EMPTY_GLUCOSE,
   localDateString, loadDay, loadHistory, saveTotals,
   insertMeal, updateMeal, deleteMeal, importBrowserData,
 } from '@/lib/tracking-store'
@@ -238,6 +239,14 @@ function MealLogRow({ log, onEdit, onDelete }: { log: MealLog; onEdit?: () => vo
   )
 }
 
+// One line for whichever readings were entered.
+function glucoseSummary({ fasting, postMeal }: DailyGlucose): { value: string; label: string } | null {
+  if (fasting != null && postMeal != null) return { value: `${fasting} / ${postMeal}`, label: 'Fasting / after meal, mg/dL' }
+  if (fasting != null) return { value: String(fasting), label: 'Fasting, mg/dL' }
+  if (postMeal != null) return { value: String(postMeal), label: 'After meal, mg/dL' }
+  return null
+}
+
 // ─── Page ──────────────────────────────────────────────────────────────────────
 
 const TARGETS = { calories: 1498, protein: 149, steps: 8000, waterOz: 80 }
@@ -255,6 +264,7 @@ export default function Tracking() {
   const [proteinLogged, setProteinLogged] = useState(0)
   const [stepsLogged, setStepsLogged] = useState(0)
   const [waterLogged, setWaterLogged] = useState(0)
+  const [glucose, setGlucose] = useState<DailyGlucose>(EMPTY_GLUCOSE)
   const totalsLoaded = useRef(false)
 
   // History modal
@@ -354,12 +364,13 @@ export default function Tracking() {
         if (imported > 0 && !cancelled) {
           setImportNotice(`Moved ${imported} day${imported === 1 ? '' : 's'} of tracking saved in this browser into your account.`)
         }
-        const { totals, meals } = await loadDay(today)
+        const { totals, glucose, meals } = await loadDay(today)
         if (cancelled) return
         setCalorieLogged(totals.calories)
         setProteinLogged(totals.protein)
         setStepsLogged(totals.steps)
         setWaterLogged(totals.water)
+        setGlucose(glucose)
         setMealLogs(meals)
         totalsLoaded.current = true
       } catch (err) {
@@ -557,6 +568,7 @@ export default function Tracking() {
   const protColor = effectiveProtein / TARGETS.protein < 0.8 ? '#d97706' : '#0d9488'
 
   const workoutItems = WORKOUT_PLANS[goal] ?? WORKOUT_PLANS.moderateLoss
+  const todayGlucose = glucoseSummary(glucose)
   const dietRows = DIET_CHARTS[dietPref] ?? DIET_CHARTS.highProtein
 
   const MEAL_TYPE_OPTIONS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'].map((v) => ({ value: v, label: v }))
@@ -598,7 +610,7 @@ export default function Tracking() {
             { label: 'Steps',       value: stepsLogged.toLocaleString(), sub: 'Wearable import' },
             { label: 'Sleep',       value: '—',   sub: 'Apple Health / Fitbit' },
             { label: 'Heart Rate',  value: '—',   sub: 'Resting estimate' },
-            { label: 'Glucose',     value: '—',sub: 'Optional CGM' },
+            { label: 'Glucose',     value: todayGlucose?.value ?? '—', sub: todayGlucose?.label ?? 'Enter below' },
           ].map(({ label, value, sub }) => (
             <div key={label} className="rounded-2xl border border-slate-100 bg-white p-4 flex flex-col justify-between min-h-[100px] shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p>
@@ -651,6 +663,7 @@ export default function Tracking() {
                     </div>
                   </div>
                 ))}
+                <GlucoseEntry date={today} saved={glucose} disabled={loading} onSaved={setGlucose} />
               </div>
             </CardContent>
           </Card>
@@ -946,6 +959,15 @@ export default function Tracking() {
                   <span className="text-sm font-bold text-slate-800">
                     {value.toLocaleString()} {unit} <span className="text-slate-400 font-normal text-xs">/ {target.toLocaleString()}</span>
                   </span>
+                </div>
+              ))}
+              {[
+                { label: 'Fasting glucose',    value: selectedHistoryEntry.glucose.fasting },
+                { label: 'After-meal glucose', value: selectedHistoryEntry.glucose.postMeal },
+              ].filter(({ value }) => value != null).map(({ label, value }) => (
+                <div key={label} className="flex items-center justify-between px-4 py-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <span className="text-sm font-semibold text-slate-600">{label}</span>
+                  <span className="text-sm font-bold text-slate-800">{value} mg/dL</span>
                 </div>
               ))}
             </div>

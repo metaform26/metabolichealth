@@ -135,7 +135,7 @@ export default function Dashboard() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Clinical Alerts</CardTitle>
+                <CardTitle>Wellness Alerts</CardTitle>
                 <Badge variant={rx.alerts.length > 0 ? 'red' : 'green'}>
                   {rx.alerts.length > 0 ? `${rx.alerts.length} active` : 'All clear'}
                 </Badge>
@@ -150,6 +150,9 @@ export default function Dashboard() {
                     ))}
                   </div>
                 )}
+                <p className="mt-3 text-xs leading-relaxed text-slate-400">
+                  General wellness information based on what you entered, not medical advice. No one monitors these alerts.
+                </p>
               </CardContent>
             </Card>
           </div>

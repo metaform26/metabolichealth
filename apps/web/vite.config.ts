@@ -15,5 +15,13 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    proxy: {
+      // Stands in for api/video-thumbnail.js, which only runs on Vercel.
+      '/api/video-thumbnail': {
+        target: 'https://i.ytimg.com',
+        changeOrigin: true,
+        rewrite: (path) => `/vi/${new URLSearchParams(path.split('?')[1]).get('id')}/hqdefault.jpg`,
+      },
+    },
   },
 })

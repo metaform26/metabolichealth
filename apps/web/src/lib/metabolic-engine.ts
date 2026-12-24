@@ -324,12 +324,12 @@ function generateAlerts(
   if (isDialysis(profile)) {
     alerts.push({
       level: 'high',
-      message: 'Dialysis patient — protein set to 1.0 g/kg IBW. Clinician oversight required',
+      message: 'Dialysis — protein estimate set to 1.0 g/kg ideal body weight. Do not follow this plan without your doctor’s approval',
     })
   } else if (isCKD(profile)) {
     alerts.push({
       level: 'high',
-      message: 'CKD — protein restricted to 0.8 g/kg. Avoid high-protein diets without clinician approval',
+      message: 'Kidney disease — protein estimate limited to 0.8 g/kg. Avoid high-protein diets unless your doctor approves',
     })
   }
 
@@ -337,7 +337,7 @@ function generateAlerts(
   if (hasFocus(profile, 'heartFailure') || hasCondition(profile, 'heart failure')) {
     alerts.push({
       level: 'medium',
-      message: 'Heart failure — monitor daily weight, sodium intake, and fluid balance',
+      message: 'Heart failure — ask your doctor about daily weight, sodium, and fluid limits before following this plan',
     })
   }
 
@@ -345,7 +345,7 @@ function generateAlerts(
   if (hasFocus(profile, 'heartRhythm') || hasCondition(profile, 'irregular') || hasCondition(profile, 'arrhythmia') || hasCondition(profile, 'atrial')) {
     alerts.push({
       level: 'medium',
-      message: 'Heart rhythm condition — monitor heart rate during exercise and report palpitations',
+      message: 'Heart rhythm condition — check with your doctor before new exercise, and tell them about any palpitations',
     })
   }
 
@@ -353,7 +353,7 @@ function generateAlerts(
   if (hasFocus(profile, 'diabetes') || hasCondition(profile, 'diabet') || hasCondition(profile, 'prediabet')) {
     alerts.push({
       level: 'info',
-      message: 'Diabetes focus — monitor glucose, prioritize low-glycemic foods, track A1C',
+      message: 'Diabetes focus — favor low-glycemic foods, and follow your doctor’s advice on glucose and A1C checks',
     })
   }
 
@@ -362,25 +362,25 @@ function generateAlerts(
     if (profile.symptoms.includes('nausea') || profile.symptoms.includes('poorIntake')) {
       alerts.push({
         level: 'high',
-        message: 'GLP-1: Poor intake reported — monitor protein and hydration closely',
+        message: 'GLP-1: Nausea or low intake reported — watch protein and fluids, and contact your doctor if it continues',
       })
     }
     if (profile.symptoms.includes('constipation')) {
       alerts.push({
         level: 'medium',
-        message: 'GLP-1: Constipation — increase fiber (25–35 g/day) and hydration',
+        message: 'GLP-1: Constipation — more fiber (25–35 g/day) and fluids may help. Contact your doctor if it continues',
       })
     }
     if (profile.symptoms.includes('hypoglycemia')) {
       alerts.push({
         level: 'high',
-        message: 'GLP-1: Hypoglycemia risk — clinician review recommended',
+        message: 'GLP-1: Low blood sugar reported — contact your doctor promptly',
       })
     }
     if (calc.targetCalories < 1200) {
       alerts.push({
         level: 'high',
-        message: 'GLP-1: Target calories below 1200 kcal — clinician supervision required',
+        message: 'GLP-1: Target is below 1200 kcal — do not follow it without your doctor’s supervision',
       })
     }
   }
@@ -388,14 +388,14 @@ function generateAlerts(
   if (profile.goal === 'aggressiveLoss') {
     alerts.push({
       level: 'medium',
-      message: 'Aggressive deficit selected — clinician supervision strongly recommended',
+      message: 'Aggressive deficit selected — talk to your doctor before starting',
     })
   }
 
   if (calc.bmi >= 40) {
     alerts.push({
       level: 'medium',
-      message: 'BMI ≥ 40 — Class III obesity. Clinical metabolic workup recommended',
+      message: 'BMI ≥ 40 — Class III obesity range. Consider seeing your doctor for a health check',
     })
   }
 

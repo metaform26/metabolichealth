@@ -307,7 +307,7 @@ export default function Onboarding() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-teal-600 mb-1">Step 4</p>
                 <h2 className="text-lg font-bold text-slate-900">Health & medications</h2>
-                <p className="text-sm text-slate-500 mt-1">Helps us flag clinical alerts and tailor your plan.</p>
+                <p className="text-sm text-slate-500 mt-1">Helps us show relevant wellness alerts and tailor your plan.</p>
               </div>
               <Field label="Are you on a GLP-1 / weight-loss medication?">
                 <div className="grid grid-cols-2 gap-3">
