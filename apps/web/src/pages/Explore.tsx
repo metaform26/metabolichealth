@@ -76,6 +76,49 @@ export default function Explore() {
           </div>
         </div>
 
+        {/* ── Video library ─────────────────────────────────── */}
+        <Card>
+          <CardHeader>
+            <div>
+              <CardEyebrow>Video library</CardEyebrow>
+              <CardTitle>Education by Topic</CardTitle>
+            </div>
+            {videos && <Badge variant="slate">{videos.length} video{videos.length === 1 ? '' : 's'}</Badge>}
+          </CardHeader>
+          <CardContent>
+            {/* Category filters */}
+            <div className="flex flex-wrap gap-2 mb-4">
+              {['All', ...VIDEO_CATEGORIES].map((cat) => (
+                <button key={cat} onClick={() => setVideoCategory(cat)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-full text-xs font-semibold border transition-all',
+                    videoCategory === cat
+                      ? 'bg-teal-700 text-white border-teal-700'
+                      : 'bg-white text-slate-500 border-slate-200 hover:border-teal-300 hover:text-teal-600'
+                  )}>
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            {shownVideos.length > 0 ? (
+              <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {shownVideos.map((v) => <VideoCard key={v.id} video={v} />)}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-sm text-slate-400">
+                {videosFailed
+                  ? 'Videos couldn’t be loaded. Please try again later.'
+                  : !videos
+                    ? 'Loading videos…'
+                    : videoCategory === 'All' ? 'No videos yet.' : `No ${videoCategory} videos yet.`}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <FullscriptStore />
+
         {/* ── Team + Messaging ────────────────────────── */}
         <div className="grid lg:grid-cols-2 gap-5">
           <Card className={UNDER_PRODUCTION}>
@@ -185,49 +228,6 @@ export default function Explore() {
             </div>
           </CardContent>
         </Card>
-
-        {/* ── Video library ─────────────────────────────────── */}
-        <Card>
-          <CardHeader>
-            <div>
-              <CardEyebrow>Video library</CardEyebrow>
-              <CardTitle>Education by Topic</CardTitle>
-            </div>
-            {videos && <Badge variant="slate">{videos.length} video{videos.length === 1 ? '' : 's'}</Badge>}
-          </CardHeader>
-          <CardContent>
-            {/* Category filters */}
-            <div className="flex flex-wrap gap-2 mb-4">
-              {['All', ...VIDEO_CATEGORIES].map((cat) => (
-                <button key={cat} onClick={() => setVideoCategory(cat)}
-                  className={cn(
-                    'px-3 py-1.5 rounded-full text-xs font-semibold border transition-all',
-                    videoCategory === cat
-                      ? 'bg-teal-700 text-white border-teal-700'
-                      : 'bg-white text-slate-500 border-slate-200 hover:border-teal-300 hover:text-teal-600'
-                  )}>
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            {shownVideos.length > 0 ? (
-              <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {shownVideos.map((v) => <VideoCard key={v.id} video={v} />)}
-              </div>
-            ) : (
-              <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-sm text-slate-400">
-                {videosFailed
-                  ? 'Videos couldn’t be loaded. Please try again later.'
-                  : !videos
-                    ? 'Loading videos…'
-                    : videoCategory === 'All' ? 'No videos yet.' : `No ${videoCategory} videos yet.`}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <FullscriptStore />
 
         {/* ── Social links ──────────────────────────────────── */}
         <div className="flex items-center gap-3 pb-2">
