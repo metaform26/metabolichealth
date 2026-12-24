@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
-  MessageSquare, Play, ShoppingBag, Users, CheckCircle,
+  MessageSquare, ShoppingBag, Users, CheckCircle,
   ChevronRight, Star, Send, Trash2, Globe, Rss,
 } from 'lucide-react'
 
@@ -14,32 +14,19 @@ import {
 
 const COACHES = [
   {
-    name: 'Dr. Kaushik Mandal', initials: 'KM', role: 'Obesity medicine physician',
-    specialty: 'GLP-1 care, diabetes prevention, metabolic risk review',
-    bio: 'Board-certified physician focused on medication safety, metabolic risk reduction, and sustainable obesity care.',
+    name: 'Dr. Kaushik Mandal', initials: 'KM', role: 'Physician and educational contributor',
+    specialty: 'Education on GLP-1 medications, diabetes prevention and metabolic health',
+    bio: 'Shares general education on metabolic health, nutrition and healthy weight.',
     email: 'mandal.kash@gmail.com',
     color: 'bg-teal-600',
   },
 ]
 
-const VIDEOS: { title: string; category: string; description: string }[] = [
-  { title: 'Insulin technique basics',        category: 'Diabetes care',  description: 'Injection site rotation, timing, and storage reminders.' },
-  { title: 'CGM tips and tricks',             category: 'Diabetes care',  description: 'Sensor placement, alerts, trend arrows, and common troubleshooting.' },
-  { title: 'Reading glucose trends',          category: 'Diabetes care',  description: 'Fasting, post-meal, and time-in-range basics.' },
-  { title: 'Prediabetes action plan',         category: 'Prediabetes',    description: 'Steps, protein, weight targets, and glucose-friendly meals.' },
-  { title: 'PCOS nutrition basics',           category: 'PCOS',           description: 'Insulin resistance, protein meals, fiber, and exercise timing.' },
-  { title: 'Thyroid medication timing',       category: 'Thyroid',        description: 'Levothyroxine timing, food interactions, and symptom tracking.' },
-  { title: 'Fatty liver lifestyle steps',     category: 'Fatty liver',    description: 'Weight loss, resistance training, and lower-sugar meal choices.' },
-  { title: 'GLP-1 nausea strategies',         category: 'GLP-1 support',  description: 'Small meals, hydration, constipation prevention, and red flags.' },
-  { title: 'Weight-loss plate method',        category: 'Weight loss',    description: 'Protein-first meal structure and portion control.' },
-  { title: 'High-protein vegetarian meals',   category: 'Diet guidance',  description: 'Simple meals for protein targets without meat.' },
-  { title: 'Meal prep for busy weeks',        category: 'Diet guidance',  description: 'Easy batch meals with serving weights and calorie estimates.' },
-  { title: 'Home dumbbell functional strength', category: 'Exercise',     description: 'AI-generated demo: squat, hinge, press, row, carry, and core sequence.' },
-  { title: 'Whole-body HIIT starter',         category: 'Exercise',       description: 'AI-generated demo: low-impact intervals for conditioning and metabolic health.' },
-  { title: 'Resistance training starter',     category: 'Exercise',       description: 'Two-day weekly strength routine for lean mass preservation.' },
+// No videos yet; these are the topics they will be grouped under.
+const VIDEO_CATEGORIES = [
+  'All', 'Diabetes education', 'Prediabetes', 'PCOS', 'Thyroid', 'Fatty liver',
+  'GLP-1 support', 'Weight loss', 'Diet guidance', 'Exercise',
 ]
-
-const VIDEO_CATEGORIES = ['All', ...Array.from(new Set(VIDEOS.map((v) => v.category)))]
 
 const SHOP_ITEMS = [
   { name: 'Protein Starter Pack',    description: 'Demo high-protein shake and snack bundle for protein target support.',  tag: 'Supplement',        price: 39 },
@@ -57,11 +44,11 @@ const SUBSCRIPTIONS = [
     features: ['Full progress tracking', 'Diet chart & meal plans', 'Workout checklist', 'Education video library'],
   },
   {
-    key: 'clinical', name: 'Clinical Plus', monthlyPrice: 10, yearlyPrice: 102,
-    description: 'Coach messaging plus physician/clinician messaging access when available.',
+    key: 'plus', name: 'Plus', monthlyPrice: 10, yearlyPrice: 102,
+    description: 'Wellness coach messaging, when available.',
     features: [
       'Everything in Basic', 'Diet coach messaging', 'Health coach messaging', 'Exercise coach messaging',
-      'Physician messaging', 'Clinical review access', 'Priority care team response',
+      'Priority coach response',
     ],
   },
 ]
@@ -75,6 +62,15 @@ const TAG_COLORS: Record<string, string> = {
   'Exercise': 'bg-rose-50 text-rose-700 border-rose-100',
 }
 
+// ─── Under production ─────────────────────────────────────────────────────────
+
+// Marks sections that don't work yet: a red outline on the card, plus the label.
+const UNDER_PRODUCTION = 'border-2 border-red-500'
+
+function UnderProduction() {
+  return <p className="mb-1 text-sm font-bold text-red-600">Under production</p>
+}
+
 // ─── Cart ──────────────────────────────────────────────────────────────────────
 
 interface CartItem { id: string; name: string; tag: string; price: number }
@@ -82,22 +78,21 @@ interface CartItem { id: string; name: string; tag: string; price: number }
 // ─── Page ──────────────────────────────────────────────────────────────────────
 
 export default function Explore() {
-  const [subscription, setSubscription] = useState<'basic' | 'clinical'>('basic')
+  const [subscription, setSubscription] = useState<'basic' | 'plus'>('basic')
   const [billing, setBilling] = useState<'monthly' | 'yearly'>('monthly')
   const [videoCategory, setVideoCategory] = useState('All')
   const [cart, setCart] = useState<CartItem[]>([])
   const [message, setMessage] = useState('')
-  const [messageTo, setMessageTo] = useState('Dr. Kaushik Mandal')
+  const [messageTo, setMessageTo] = useState('Wellness coaches')
   const [sentMessages, setSentMessages] = useState<{ to: string; text: string }[]>([])
   const [inbox] = useState([
-    { from: 'Care Team', subject: 'Welcome', body: 'Your care team inbox will show coach and admin replies here.' },
+    { from: 'Metabolic Health', subject: 'Welcome', body: 'Replies from coaches will appear here once messaging is available.' },
   ])
   const [checkoutStatus, setCheckoutStatus] = useState('')
 
   const MESSAGE_LIMIT = 3
   const messagesRemaining = Math.max(0, MESSAGE_LIMIT - sentMessages.length)
   const messagingUnlocked = messagesRemaining > 0
-  const filteredVideos = videoCategory === 'All' ? VIDEOS : VIDEOS.filter((v) => v.category === videoCategory)
   const cartTotal = cart.reduce((s, i) => s + i.price, 0)
 
   function addToCart(item: typeof SHOP_ITEMS[0]) {
@@ -134,18 +129,19 @@ export default function Explore() {
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-teal-200 mb-1">Explore</p>
             <h2 className="text-xl font-bold text-white leading-snug max-w-lg">
-              Coaches, physicians, education, and health resources
+              Coaching, education, and wellness resources
             </h2>
           </div>
           <Badge className="bg-white/20 text-white border-white/30 shrink-0">
-            {subscription === 'basic' ? 'Basic access' : 'Clinical Plus'}
+            {subscription === 'basic' ? 'Basic access' : 'Plus'}
           </Badge>
         </div>
 
         {/* ── Subscription plans ───────────────────────────── */}
-        <Card>
+        <Card className={UNDER_PRODUCTION}>
           <CardHeader>
             <div>
+              <UnderProduction />
               <CardEyebrow>Membership</CardEyebrow>
               <CardTitle>Subscription Plans</CardTitle>
             </div>
@@ -196,15 +192,16 @@ export default function Explore() {
           </CardContent>
         </Card>
 
-        {/* ── Care team + Messaging ────────────────────────── */}
+        {/* ── Team + Messaging ────────────────────────── */}
         <div className="grid lg:grid-cols-2 gap-5">
-          <Card>
+          <Card className={UNDER_PRODUCTION}>
             <CardHeader>
               <div>
-                <CardEyebrow>Affiliated care team</CardEyebrow>
-                <CardTitle>Coaches & Physicians</CardTitle>
+                <UnderProduction />
+                <CardEyebrow>Our team</CardEyebrow>
+                <CardTitle>Coaches & Contributors</CardTitle>
               </div>
-              <Badge variant="slate">Subscription-based</Badge>
+              <Badge variant="slate">General education</Badge>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
@@ -225,11 +222,12 @@ export default function Explore() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className={UNDER_PRODUCTION}>
             <CardHeader>
               <div>
-                <CardEyebrow>Secure messaging</CardEyebrow>
-                <CardTitle>Message Care Team</CardTitle>
+                <UnderProduction />
+                <CardEyebrow>Preview</CardEyebrow>
+                <CardTitle>Message a Coach</CardTitle>
               </div>
               <Badge variant="slate" className={messagesRemaining > 0 ? 'text-amber-500' : 'text-red-600'}>
                 {messagesRemaining > 0
@@ -239,12 +237,17 @@ export default function Explore() {
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
+                {/* Messages only show on this screen; nothing is delivered. Keep this notice until that changes. */}
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-800">
+                  <strong>Messaging isn’t active yet, so no one will receive what you write here.</strong>{' '}
+                  For medical questions, contact your own healthcare professional. In an emergency, call 911.
+                </p>
                 <div>
                   <label className="text-xs font-semibold uppercase tracking-wide text-slate-400 block mb-1.5">Send to</label>
                   <select value={messageTo} onChange={(e) => setMessageTo(e.target.value)}
                     disabled={!messagingUnlocked}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:opacity-50">
-                    {['Dr. Kaushik Mandal'].map((r) => (
+                    {['Wellness coaches'].map((r) => (
                       <option key={r}>{r}</option>
                     ))}
                   </select>
@@ -253,14 +256,14 @@ export default function Explore() {
                   <label className="text-xs font-semibold uppercase tracking-wide text-slate-400 block mb-1.5">Message</label>
                   <textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)}
                     disabled={!messagingUnlocked}
-                    placeholder={messagingUnlocked ? `Message ${messageTo}…` : "You've used all 3 messages to the care team."}
+                    placeholder={messagingUnlocked ? `Message ${messageTo}…` : "You've used all 3 messages."}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none disabled:opacity-50" />
                 </div>
                 <Button onClick={sendMessage} disabled={!messagingUnlocked || !message.trim()} size="sm" className="gap-2">
                   <Send className="w-3.5 h-3.5" /> Send message
                 </Button>
                 {!messagingUnlocked && (
-                  <p className="text-xs text-slate-400">You've reached your limit of <strong>3 messages</strong> to the care team.</p>
+                  <p className="text-xs text-slate-400">You've reached your limit of <strong>3 messages</strong>.</p>
                 )}
                 {sentMessages.length > 0 && (
                   <div className="mt-2 space-y-2">
@@ -278,9 +281,10 @@ export default function Explore() {
         </div>
 
         {/* ── Inbox ────────────────────────────────────────── */}
-        <Card>
+        <Card className={UNDER_PRODUCTION}>
           <CardHeader>
             <div>
+              <UnderProduction />
               <CardEyebrow>Messages</CardEyebrow>
               <CardTitle>User Inbox</CardTitle>
             </div>
@@ -305,7 +309,7 @@ export default function Explore() {
               <CardEyebrow>Video library</CardEyebrow>
               <CardTitle>Education by Topic</CardTitle>
             </div>
-            <Badge variant="slate">Updated periodically</Badge>
+            <Badge variant="slate">0 videos</Badge>
           </CardHeader>
           <CardContent>
             {/* Category filters */}
@@ -323,22 +327,9 @@ export default function Explore() {
               ))}
             </div>
 
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {filteredVideos.map((v) => (
-                <div key={v.title} className="rounded-2xl border border-slate-100 bg-white overflow-hidden hover:shadow-md transition-shadow group cursor-pointer">
-                  <div className="aspect-video bg-gradient-to-br from-teal-600 to-emerald-500 flex items-center justify-center">
-                    <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <Play className="w-4 h-4 text-white fill-white ml-0.5" />
-                    </div>
-                  </div>
-                  <div className="p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-teal-600 mb-0.5">{v.category}</p>
-                    <p className="font-semibold text-slate-800 text-sm leading-snug">{v.title}</p>
-                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">{v.description}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-sm text-slate-400">
+              {videoCategory === 'All' ? 'No videos yet.' : `No ${videoCategory} videos yet.`}
+            </p>
           </CardContent>
         </Card>
 
