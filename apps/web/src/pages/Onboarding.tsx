@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Activity, ChevronRight, Loader2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { NumberInput } from '@/components/ui/number-input'
+import { BodyFatField } from '@/components/onboarding/body-fat-field'
 import { DobInput } from '@/components/ui/dob-input'
 import { dobError, formatDob } from '@/lib/age'
 import { checkTimeline, getMinBodyFat } from '@/components/onboarding/onboarding-panel'
@@ -130,7 +131,7 @@ export default function Onboarding() {
           baseline_body_fat_percent: profile.bodyFatPercent,
           baseline_waist_inches: profile.waistInches,
           baseline_bmi: (profile.weightLbs / (profile.heightInches * profile.heightInches)) * 703,
-          baseline_lean_mass_lbs: profile.weightLbs * (1 - profile.bodyFatPercent / 100),
+          baseline_lean_mass_lbs: profile.bodyFatPercent == null ? null : profile.weightLbs * (1 - profile.bodyFatPercent / 100),
           baseline_date: new Date().toISOString().slice(0, 10),
           condition_focus: profile.conditionFocus,
           on_glp1: profile.onGlp1,
@@ -250,16 +251,14 @@ export default function Onboarding() {
                   <NumberInput min={80} max={600} value={profile.weightLbs}
                     onValueChange={(v) => update('weightLbs', v)} className={inputCls} />
                 </Field>
-                <Field label="Body fat % (estimate)">
-                  <NumberInput min={5} max={70} value={profile.bodyFatPercent}
-                    onValueChange={(v) => update('bodyFatPercent', v)} className={inputCls} />
-                </Field>
+                <BodyFatField label="Body fat % (estimate)" labelClassName="text-xs font-semibold text-slate-600"
+                  value={profile.bodyFatPercent} onChange={(v) => update('bodyFatPercent', v)} className={inputCls} />
                 <Field label="Waist (inches)">
                   <NumberInput min={20} max={80} value={profile.waistInches}
                     onValueChange={(v) => update('waistInches', v)} className={inputCls} />
                 </Field>
               </div>
-              <p className="text-xs text-slate-400">Don't know your body fat? A rough estimate is fine — you can update this later.</p>
+              <p className="text-xs text-slate-400">Don't know your body fat? Tick N/A — you can add it later.</p>
             </div>
           )}
 
@@ -369,7 +368,7 @@ export default function Onboarding() {
                   { label: 'Date of birth', value: profile.dateOfBirth ? formatDob(profile.dateOfBirth) : '—' },
                   { label: 'Height',       value: `${profile.heightInches} in` },
                   { label: 'Weight',       value: `${profile.weightLbs} lbs` },
-                  { label: 'Body fat',     value: `${profile.bodyFatPercent}%` },
+                  { label: 'Body fat',     value: profile.bodyFatPercent == null ? 'N/A' : `${profile.bodyFatPercent}%` },
                   { label: 'Waist',        value: `${profile.waistInches} in` },
                   { label: 'Goal',         value: GOAL_OPTIONS.find((g) => g.value === profile.goal)?.label ?? profile.goal },
                   { label: 'Activity',     value: ACTIVITY_OPTIONS.find((a) => a.value === profile.activityLevel)?.label.split('—')[0].trim() ?? profile.activityLevel },

@@ -57,7 +57,7 @@ export interface UserProfile {
   sex: Sex
   heightInches: number
   weightLbs: number
-  bodyFatPercent: number
+  bodyFatPercent: number | null // null = not known (N/A)
   waistInches: number
   activityLevel: ActivityLevel
   goal: GoalType
@@ -76,13 +76,13 @@ export interface MetabolicPrescription {
   carbGrams: number
   fatGrams: number
   proteinPerKg: number
-  leanMassLbs: number
-  leanMassKg: number
+  leanMassLbs: number | null // null when body fat isn't known
+  leanMassKg: number | null
   weightKg: number
   adjustedBodyWeightKg: number | null
   bmi: number
   bmiClass: string
-  bodyFatClass: string
+  bodyFatClass: string | null
   obesityClass: string
   dietPattern: DietPattern
   stepGoal: number
